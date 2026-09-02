@@ -1,0 +1,6 @@
+# Personal Claude Code settings — per-machine, not shared.
+settings.local.json
+
+# Per-session state (auth tokens, conversation cache)
+*.session
+*.cache

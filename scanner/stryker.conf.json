@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Mutation testing. Vitest proves the tests PASS; Stryker proves they would FAIL if the code were wrong. Scoped to the pure-logic modules \u2014 the ones whose correctness the eval numbers and signed reports depend on. Network wrappers and terminal rendering are excluded: mutating them measures the mocks, not the logic.",
+  "packageManager": "pnpm",
+  "testRunner": "vitest",
+  "reporters": [
+    "html",
+    "clear-text",
+    "progress"
+  ],
+  "htmlReporter": {
+    "fileName": "reports/mutation/index.html"
+  },
+  "coverageAnalysis": "off",
+  "mutate": [
+    "src/args.ts",
+    "src/csv.ts",
+    "src/features.ts",
+    "src/scan-state.ts",
+    "src/exchanges.ts",
+    "src/score-and-sign.ts"
+  ],
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": null
+  },
+  "timeoutMS": 20000,
+  "concurrency": 2,
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": true,
+  "plugins": [
+    "@stryker-mutator/vitest-runner"
+  ],
+  "ignorePatterns": [
+    "!data/**"
+  ],
+  "_comment2": "Stryker sandboxes into .stryker-tmp and copies only non-gitignored files. data/sybil-corpus.csv and data/exchanges.csv ARE gitignored, so loadCorpus()/loadExchanges() found nothing and the dry run failed. The negation forces them in.",
+  "_comment3": "tools/build-hard-eval-corpus.ts and tools/build-eval-corpus.ts are EXCLUDED: both carry a top-level `import.meta.url === process.argv[1]` main-guard, and instrumenting it breaks Stryker's initial dry run. Their logic is covered by ordinary vitest tests instead.",
+  "_comment4": "src/corpus.ts EXCLUDED: bisected as the one module whose instrumentation breaks Stryker's initial dry run (all others pass). Its logic is covered by ordinary vitest tests."
+}

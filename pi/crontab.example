@@ -1,0 +1,48 @@
+# HUMA Pi corpus accumulator — example crontab.
+# Install with:  crontab /opt/huma-pi/crontab.example
+#
+# All times in the Pi's local timezone (set during initial flash).
+# All output goes to /var/lib/huma/cron.log (rotated weekly via logrotate).
+
+# Standard env (cron has a minimal PATH by default)
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+SHELL=/bin/bash
+HOME=/home/huma
+PGPASSFILE=/home/huma/.huma/.pgpass
+
+# ───────────────────────── Daily sybil sources ─────────────────────────
+# LayerZero refresh — community mirror. ~21K addresses, ~10MB download.
+0 2 * * *  /opt/huma-pi/scripts/run-ingest.sh layerzero >> /var/lib/huma/cron.log 2>&1
+
+# Hop Protocol GitHub issues — human-curated sybil discussions.
+# GITHUB_TOKEN is read from ~/.huma/github_token by the ingest script.
+15 2 * * *  /opt/huma-pi/scripts/run-ingest.sh hop-issues >> /var/lib/huma/cron.log 2>&1
+
+# ───────────────────────── Weekly exchange refresh ─────────────────────
+# dawsbot/eth-labels — CEX/DEX/bridge wallet labels. Sundays at 03:00.
+0 3 * * 0  /opt/huma-pi/scripts/run-ingest.sh eth-labels >> /var/lib/huma/cron.log 2>&1
+
+# ───────────────────────── Manual staging sweep ────────────────────────
+# Operator drops CSVs in /var/lib/huma/staging/incoming/ from manual
+# collection (Optimism gov forum, Lookonchain exposes, etc.). The orchestrator
+# picks them up nightly and merges into Postgres.
+30 3 * * *  /opt/huma-pi/scripts/sweep-staging.sh >> /var/lib/huma/cron.log 2>&1
+
+# ───────────────────────── Nightly merge + export ──────────────────────
+# Reads all active sources from Postgres, applies per-source trust weights,
+# writes scanner/data/sybil-corpus.csv + scanner/data/exchanges.csv.
+0 4 * * *  /opt/huma-pi/scripts/run-nightly.sh >> /var/lib/huma/cron.log 2>&1
+
+# ───────────────────────── Backup ──────────────────────────────────────
+# Nightly pg_dump → age-encrypted file in /var/lib/huma/backups/.
+# Rotate keeping last 30 daily + last 12 monthly.
+30 4 * * *  /opt/huma-pi/scripts/backup.sh >> /var/lib/huma/cron.log 2>&1
+
+# ───────────────────────── Git push refresh ────────────────────────────
+# Commit + push the refreshed data/ CSVs to the scanner repo.
+# Opens a PR; CI re-runs the eval gate; green PR auto-merges.
+0 5 * * *  /opt/huma-pi/scripts/push-refresh.sh >> /var/lib/huma/cron.log 2>&1
+
+# ───────────────────────── Optional: weekly health email ───────────────
+# Uncomment and configure msmtp to receive a weekly summary on Sundays at 09:00.
+# 0 9 * * 0  /opt/huma-pi/scripts/weekly-health-report.sh | mail -s "huma-pi weekly" you@example.com

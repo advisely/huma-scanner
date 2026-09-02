@@ -1,0 +1,33 @@
+node_modules/
+.env
+.env.local
+out/
+examples/my-wallets.csv
+examples/private-*.csv
+*.log
+.DS_Store
+
+# ── Proprietary corpus data (NEVER commit if this repo is public) ──
+# These are produced by the Pi accumulator (see docs/DATA_MINING.md) and pushed
+# to a SEPARATE PRIVATE repo, not this one. Operators bootstrap their local copy
+# either via `huma-fetch-corpus` (LayerZero baseline only) or by cloning the
+# private corpus repo. The schema-only example.csv files are tracked + shipped.
+data/sybil-corpus.csv
+data/exchanges.csv
+
+# Local-only operator files — feedback log + outreach tracker may contain
+# sensitive identifiers (operator names, customer wallets). Never commit.
+data/feedback.csv
+data/outreach.csv
+
+# Scan-state checkpoints (per-scan resume files, can contain probed wallet data)
+*.scan-state.ndjson
+
+# Build artifacts
+packages/sdk/dist/
+
+# Test coverage output
+coverage/
+
+.stryker-tmp/
+reports/

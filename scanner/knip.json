@@ -1,0 +1,25 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "tools/*.ts!",
+        "src/**/*.test.ts",
+        "tools/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "tools/**/*.ts"
+      ]
+    },
+    "packages/sdk": {
+      "entry": [
+        "src/index.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    }
+  },
+  "ignoreExportsUsedInFile": true
+}

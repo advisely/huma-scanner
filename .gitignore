@@ -1,0 +1,56 @@
+# Project-root gitignore.
+# Per-subproject ignores (scanner/, packages/sdk/, etc.) live in their own .gitignore files.
+
+# ── Migration staging dir — produced by scripts/stage-private-repo.sh ──
+# This dir holds the content destined for the PRIVATE repo. Never let it land
+# in the public scanner repo's history.
+huma-private-staging/
+
+# ── Strategic files that belong to the PRIVATE repo, not this public one ──
+# They may exist on disk for local editing convenience, but must never be
+# tracked here. Source of truth for these files is advisely/huma-protocol.
+#
+# NOTE: root CLAUDE.md is deliberately NOT ignored in this repo. Here it is the
+# stripped CONTRIBUTOR version (style, build/test commands, security rules) —
+# the strategic one lives only in the private repo. docs/CLAUDE.md stays ignored
+# because that path is the strategic mirror.
+docs/CLAUDE.md
+docs/WEDGE.md
+docs/MOAT.md
+docs/NEXT_STEPS.md
+docs/COMPETITIVE_ANALYSIS.md
+docs/MARKETING_PLAN.md
+docs/LAUNCH_TEMPLATES.md
+docs/ROADMAP.md
+docs/KPIS.md
+docs/PRICING.md
+docs/FEATURES_PRIORITIZATION.md
+docs/GRANT_APPLICATIONS.md
+docs/VISION.md
+docs/DATA_MINING.md
+docs/REPO_STRATEGY.md
+docs/MULTI_DEVICE_HANDOFF.md
+docs/DOC_AUDIT.md
+docs/AGENT_DEFINITIONS.md
+docs/OUTREACH_DRAFTS.md
+docs/COST_MODEL.md
+
+# ── OS / editor noise ──
+.DS_Store
+*.swp
+.idea/
+.vscode/
+*.log
+
+# ── Local environment files ──
+.env
+.env.local
+
+# ── Per-machine Claude Code overrides (project settings.json IS tracked; the
+#    per-machine local override is not) ──
+.claude/settings.local.json
+
+# ── Screenshots from local Playwright runs / dev sessions ──
+*.png
+!demo/*.png
+scanner/dist/

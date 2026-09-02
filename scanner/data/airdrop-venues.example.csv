@@ -1,0 +1,20 @@
+# Airdrop-eligibility venues — contracts whose *senders* are airdrop-active wallets.
+#
+# Purpose: source HARD NEGATIVES for the eval corpus. A wallet that bridged,
+# staked, or voted is airdrop-eligible by construction. Filtering those against
+# the sybil corpus yields "airdrop-active but NOT flagged" — the population a
+# customer actually hands us, and a far harder negative class than random
+# mainnet senders (see docs/EVAL_DATASET.md and GO_NO_GO K1).
+#
+# ⚠ VERIFY EVERY ADDRESS BEFORE THE FIRST RUN. These are widely-published
+# mainnet contracts, but an address that is wrong or has been migrated will
+# silently skew the corpus. build-hard-eval-corpus.ts checks each one has
+# bytecode and yields transfers, and ABORTS if any venue returns zero — a
+# loud failure is the point. Cross-check on Etherscan; fix and re-run.
+#
+# Columns: address,chain,venue,notes
+address,chain,venue,notes
+0x8731d54E9D02c286767d56ac03e8037C07e01e98,evm,stargate-router,LayerZero/Stargate router — same ecosystem as the ZRO sybil labels
+0x4Dbd4fc535Ac27206064B68FfCf827b0A60BAB3f,evm,arbitrum-inbox,Arbitrum One delayed inbox — L1→L2 deposits
+0x99C9fc46f92E8a1c0deC1b1747d010903E884bE1,evm,optimism-l1-bridge,Optimism L1StandardBridge — OP airdrop eligibility surface
+0x32400084C286CF3E17e7B677ea9583e60a000324,evm,zksync-era-diamond,zkSync Era mainnet diamond proxy — deposits

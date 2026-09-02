@@ -1,0 +1,18 @@
+address,chain,source,confidence,notes
+# Schema example. Do NOT use this file directly — copy or rename to sybil-corpus.csv
+# and populate from real sources (see ../tools/ingest-layerzero.ts).
+#
+# Columns:
+#   address    - normalized lowercase for EVM, base58 for Solana
+#   chain      - 'evm' | 'solana'
+#   source     - origin of the label (e.g. 'layerzero', 'hop', 'arbitrum', 'optimism', 'manual')
+#   confidence - 0..1; how confident the labeller is this is a sybil
+#   notes      - free text; pointer to evidence or GitHub issue
+#
+# The five rows below are PLACEHOLDERS for format demonstration only.
+# Replace with real data via the ingest tools.
+0x0000000000000000000000000000000000000001,evm,example,0.5,placeholder for schema demo
+0x0000000000000000000000000000000000000002,evm,example,0.5,placeholder for schema demo
+0x0000000000000000000000000000000000000003,evm,example,0.5,placeholder for schema demo
+11111111111111111111111111111112,solana,example,0.5,placeholder solana entry
+22222222222222222222222222222222,solana,example,0.5,placeholder solana entry

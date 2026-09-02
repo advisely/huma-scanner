@@ -1,0 +1,12 @@
+packages:
+  - '.'
+  - 'packages/*'
+
+# Build-script opt-in. pnpm 11 reads this from the workspace file; the
+# `pnpm.onlyBuiltDependencies` key in package.json is NO LONGER READ and was
+# silently ignored, which made every `pnpm install` fail with
+# ERR_PNPM_IGNORED_BUILDS. Both packages ship prebuilt native binaries and need
+# their install scripts to run.
+allowBuilds:
+  '@biomejs/biome': true
+  esbuild: true

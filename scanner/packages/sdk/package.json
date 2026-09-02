@@ -1,0 +1,55 @@
+{
+  "name": "@huma-protocol/sdk",
+  "version": "0.5.0",
+  "description": "Verify Ed25519-signed HUMA score reports offline. Zero-dep except @noble/ed25519. The signer (scanner) and the future HTTP API both emit reports this SDK can verify.",
+  "keywords": [
+    "huma",
+    "sybil",
+    "attestation",
+    "ed25519",
+    "verify",
+    "scoring"
+  ],
+  "license": "BUSL-1.1",
+  "author": "HUMA Protocol",
+  "homepage": "https://github.com/advisely/huma-scanner#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/advisely/huma-scanner.git"
+  },
+  "bugs": {
+    "url": "https://github.com/advisely/huma-scanner/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@noble/ed25519": "2.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "20.14.0",
+    "typescript": "5.5.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

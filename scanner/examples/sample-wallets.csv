@@ -1,0 +1,4 @@
+address,chain,label
+0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045,evm,vitalik
+0xab5801a7d398351b8be11c439e05c5b3259aec9b,evm,known_old_active
+E5eAnLzBVLBWthdTBV5jxD8Wmt5SEtdLYZViBfMHXfuR,solana,test_solana_b

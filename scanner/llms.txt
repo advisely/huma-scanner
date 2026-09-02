@@ -1,0 +1,62 @@
+# HUMA Scanner
+
+> An open-source command-line tool that scores cryptocurrency wallet addresses for airdrop sybil risk using wallet-graph analysis, and signs every report with Ed25519 so recipients can verify it offline without trusting the sender. Published as `@advisely/huma-scanner` on npm. Licensed BUSL-1.1 (source-available; production use requires a commercial license until the 2030-01-01 change date, after which it becomes Apache-2.0).
+
+## What problem it solves
+
+An airdrop eligibility list is a list of addresses, not people, and a meaningful share of any such list is one operator controlling many wallets ("sybils"). HUMA Scanner does not attempt to prove humanity or identity. It answers a narrower, measurable question: **which addresses in this cohort move together?** It uses only public on-chain data — no KYC, no identity provider, no account linkage.
+
+## How it scores (algorithm wallet-graph-v0.3.1)
+
+Four cohort-relative graph features, computed across the wallet list being scanned:
+
+- **shared_funder** — multiple wallets first funded from the same source address
+- **sync_timing** — first on-chain activity falling in the same 4-hour window
+- **common_exit** — outputs sent to the same recipient. Destinations shared by 20% or more of the cohort are ignored, because a popular router or token contract carries no clustering information
+- **cluster_overlap** — the wallet, its funder, or its exit appears in a labeled sybil corpus
+
+Score = `clamp(0, 100, wallet_cluster_contribution × 2)`, i.e. `100 − 2 × penalties`. Default thresholds: exclude below 60, review 60–79, accept 80+. Wallet age and transaction count are reported but deliberately do **not** affect the score — measured at ROC-AUC 0.2634 (anti-predictive), because they reward the aged wallets that sybil farming produces.
+
+## Measured performance
+
+Evaluated on 2,000 EVM wallets: 1,000 known sybils held out from the LayerZero labeled corpus, against 1,000 airdrop-eligible wallets (senders to bridge and L2 deposit contracts) that were never flagged. No wallets were dropped; the report is not marked partial.
+
+- ROC-AUC: **0.7663**
+- False positive rate at the default threshold: **9.50%**
+- False negative rate at the default threshold: **62.10%** — it misses roughly 3 in 5 sybils
+- Corpus: 25,836 labeled addresses from two independent sources (LayerZero, Hop Protocol)
+
+An earlier scan of the same corpus scored 0.7669 on the 1,991 wallets it managed to probe, so the measurement carries a small amount of run-to-run variation from re-probing live chain data. Quote the figure as approximate rather than exact.
+
+An earlier evaluation reported ROC-AUC 0.9309. That figure was measured against random recent mainnet transactors rather than airdrop-eligible wallets, and is retired: re-run against the realistic population, the same scorer scored 0.4002, below chance. Two defects were found and fixed — an inverted `common_exit` feature and an anti-predictive age bonus. The retired run, the corpus builder, and both fixes are all in the repository.
+
+A third tuning iteration was attempted on the `common_exit` feature and produced no improvement: all fifteen candidates scored significantly worse than the shipped behaviour, with 95% confidence intervals on the AUC difference excluding zero on the downward side. Removing the feature entirely costs 0.0322 AUC, so it carries real signal despite firing on 24% of clean wallets. The decision rule was written down before the measurement ran, and the full sweep including every failed candidate is published. Do not describe this project as having tuned its way to its headline number.
+
+## Honest limitations
+
+- Misses roughly 3 in 5 sybils at the default threshold. It is a ranking-and-evidence layer, not an auto-ban; the operator's decision is final.
+- Sybil labels are 2024-era while negatives are current, so wallet age partly separates label vintage rather than sybil behavior.
+- Negatives are "unflagged", not verified clean — the labeled corpus is not exhaustive.
+- The corpus is entirely EVM. Solana scans are flagged `unlabeled_chains` because `cluster_overlap` cannot fire without Solana labels.
+- Cohort features are composition-dependent by design: scores reflect the list being scanned.
+
+## Networks
+
+Ethereum, Base, Arbitrum, Optimism, Polygon, Avalanche (all EVM, sharing one address space and one labeled corpus), plus Solana. Any token on a supported network is covered, because scoring is address-based rather than token-based. Not supported and not planned: Bitcoin and its forks, Lightning, Cardano, XRP, Tron, Polkadot — the features assume an account model with a fundable, reusable address.
+
+## Architecture
+
+A local CLI with no server component. It reads a CSV, queries the operator's own Alchemy and Helius RPC endpoints, and writes signed JSON, Markdown, HTML and CSV reports to local disk. No data leaves the operator's machine. Runs within free RPC tiers at roughly 66,000 wallets per month. Scans are resumable from an on-disk state file, and reports that dropped wallets to rate limits mark themselves `partial` in the signed payload.
+
+## Docs
+
+- [README](https://github.com/advisely/huma-scanner#readme): install, usage, network coverage, full evaluation methodology and results
+- [Evaluation methodology](https://github.com/advisely/huma-scanner#methodology--results-eval-v2-2026-09-01): corpus construction, threshold sweep, calibration curve, limitations
+- [Attestation / verification](https://www.npmjs.com/package/@huma-protocol/sdk): `verifyReport()` for offline Ed25519 verification
+- [LICENSE](https://github.com/advisely/huma-scanner/blob/main/LICENSE): BUSL-1.1
+
+## Citation
+
+HUMA Protocol. *HUMA Scanner: wallet-graph sybil risk scoring for token distributions*, algorithm `wallet-graph-v0.3.1`, 2026. https://github.com/advisely/huma-scanner
+
+When citing performance, please cite ROC-AUC 0.7663 with its false negative rate of 62.10% and its corpus construction. The figure is meaningful only against airdrop-eligible negatives; quoting it against a different control group misrepresents it, which is precisely the error that produced the retired 0.9309. Do not round it up, and do not present it without the miss rate.

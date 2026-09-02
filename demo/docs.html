@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HUMA Docs · v0.2.0</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-0: #0A0A0B; --bg-1: #111114; --bg-2: #18181B; --bg-3: #1F1F23; --bg-4: #27272A;
+    --border: #27272A; --border-strong: #3F3F46;
+    --text-0: #FAFAFA; --text-1: #D4D4D8; --text-2: #A1A1AA; --text-3: #71717A;
+    --pulse: #0FA46E; --pulse-bright: #14C485; --pulse-glow: rgba(15, 164, 110, 0.15);
+    --amber: #F59E0B; --amber-soft: #FCD34D;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg-0); color: var(--text-0); font-family: 'Inter', system-ui, sans-serif; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  html { scroll-behavior: smooth; }
+  code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
+  a { color: var(--pulse-bright); text-decoration: none; transition: color 0.15s; }
+  a:hover { color: var(--text-0); }
+
+  .layout { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; max-width: 1280px; margin: 0 auto; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+  /* Sidebar */
+  aside { background: var(--bg-1); border-right: 1px solid var(--border); padding: 28px 24px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  @media (max-width: 900px) { aside { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); } }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.02em; font-size: 17px; margin-bottom: 24px; }
+  .logo a { color: var(--text-0); display: flex; align-items: center; gap: 10px; }
+  .v-pill { font-family: 'JetBrains Mono'; font-size: 11px; color: var(--pulse-bright); background: var(--pulse-glow); padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+  .nav-section { margin: 24px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-3); }
+  .nav-link { display: block; padding: 6px 10px; margin: 0 -10px; color: var(--text-2); font-size: 13.5px; border-radius: 6px; transition: background 0.15s, color 0.15s; }
+  .nav-link:hover { background: var(--bg-3); color: var(--text-0); }
+  .nav-link.active { background: var(--bg-3); color: var(--pulse-bright); }
+
+  /* Content */
+  main { padding: 48px 56px; max-width: 880px; }
+  @media (max-width: 700px) { main { padding: 32px 24px; } }
+  h1 { font-size: 38px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; margin-bottom: 14px; }
+  h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 56px 0 16px; padding-top: 24px; border-top: 1px solid var(--border); }
+  h3 { font-size: 17px; font-weight: 600; margin: 32px 0 10px; color: var(--text-0); letter-spacing: -0.015em; }
+  p { color: var(--text-2); font-size: 15.5px; margin-bottom: 14px; }
+  ul, ol { color: var(--text-2); font-size: 15.5px; padding-left: 24px; margin-bottom: 14px; }
+  li { padding: 3px 0; }
+  strong { color: var(--text-0); font-weight: 600; }
+  .lede { font-size: 17px; color: var(--text-1); margin-bottom: 32px; }
+
+  /* Inline code */
+  p code, li code, td code { background: var(--bg-3); color: var(--text-0); padding: 2px 7px; border-radius: 4px; font-size: 13.5px; }
+  /* Block code */
+  pre { background: var(--bg-1); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; overflow-x: auto; font-size: 13.5px; line-height: 1.65; color: var(--text-1); margin: 12px 0 20px; }
+  .k { color: #C084FC; }
+  .s { color: #86EFAC; }
+  .c { color: var(--text-3); font-style: italic; }
+  .n { color: #FCD34D; }
+  .fn { color: var(--pulse-bright); }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; margin: 14px 0 24px; font-size: 14px; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); color: var(--text-2); vertical-align: top; }
+  th { color: var(--text-3); font-family: 'JetBrains Mono'; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; background: var(--bg-2); }
+
+  /* Callout */
+  .callout { background: rgba(15, 164, 110, 0.05); border: 1px solid rgba(15, 164, 110, 0.25); border-left: 3px solid var(--pulse); border-radius: 8px; padding: 14px 18px; margin: 16px 0; font-size: 14px; }
+  .callout.warn { background: rgba(245, 158, 11, 0.05); border-color: rgba(245, 158, 11, 0.3); border-left-color: var(--amber); }
+  .callout strong { color: var(--text-0); }
+
+  /* Top bar */
+  .topbar { background: var(--bg-0); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+  .topbar-links { display: flex; gap: 24px; font-size: 14px; }
+  .topbar-links a { color: var(--text-2); }
+  .topbar-links a:hover { color: var(--text-0); }
+</style>
+</head>
+<body>
+
+<div class="layout">
+
+  <aside>
+    <div class="logo">
+      <a href="index.html">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+          <path d="M3 11 L7 11 L9 4 L13 18 L15 11 L19 11" stroke="#0FA46E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <span>HUMA</span>
+      </a>
+      <span class="v-pill">v0.2.0</span>
+    </div>
+
+    <div class="nav-section">Getting started</div>
+    <a class="nav-link active" href="#install">Install</a>
+    <a class="nav-link" href="#first-scan">Your first scan</a>
+    <a class="nav-link" href="#interpreting">Interpreting the report</a>
+
+    <div class="nav-section">CLI reference</div>
+    <a class="nav-link" href="#cli-scan">huma scan</a>
+    <a class="nav-link" href="#cli-update">huma update</a>
+    <a class="nav-link" href="#cli-fetch-corpus">huma-fetch-corpus</a>
+    <a class="nav-link" href="#env">Environment variables</a>
+
+    <div class="nav-section">Scoring</div>
+    <a class="nav-link" href="#formula">Variant A (wallet-graph)</a>
+    <a class="nav-link" href="#features">Cohort features</a>
+    <a class="nav-link" href="#corpus">Corpus integration</a>
+    <a class="nav-link" href="#contracts">Contract detection</a>
+
+    <div class="nav-section">Integration (Phase 2 API)</div>
+    <a class="nav-link" href="#api-score">GET /v1/score/:handle</a>
+    <a class="nav-link" href="#api-verify">GET /v1/verify</a>
+    <a class="nav-link" href="#api-feedback">POST /v1/feedback</a>
+
+    <div class="nav-section">Other</div>
+    <a class="nav-link" href="pricing.html">Pricing</a>
+    <a class="nav-link" href="security.html">Security</a>
+    <a class="nav-link" href="https://github.com/huma-protocol/scanner">GitHub ↗</a>
+  </aside>
+
+  <div>
+    <div class="topbar">
+      <span style="color: var(--text-3); font-size: 13px;">Docs · v0.2.0</span>
+      <div class="topbar-links">
+        <a href="index.html">← Back to homepage</a>
+        <a href="mailto:yassine@boumiza.com">Contact</a>
+      </div>
+    </div>
+
+    <main>
+      <h1>HUMA Documentation</h1>
+      <p class="lede">Signed sybil-risk scoring for wallets. Open-source CLI (today) + signed HTTP API (Phase 2). This page covers everything currently shipped in <code>v0.2.0</code>.</p>
+
+      <div class="callout warn">
+        <strong>What's shipped today vs. planned:</strong> The CLI, scoring engine, corpus ingestion, contract detection, signing, and HTML/JSON/Markdown reports are <strong>live as of v0.2.0</strong>. The HTTP API (<code>api.huma.dev</code>), the <code>@huma/sdk</code> npm package, and the <code>/v1/feedback</code> outcomes endpoint ship in Phase 2 per the <a href="https://github.com/huma-protocol/scanner">roadmap</a>.
+      </div>
+
+      <h2 id="install">Install</h2>
+      <p>Global install via npm (works on Linux, macOS, Windows with WSL). Node 20+ required.</p>
+      <pre><span class="c"># Latest from GitHub</span>
+<span class="fn">npm</span> install -g github:huma-protocol/scanner
+
+<span class="c"># Or with pnpm</span>
+<span class="fn">pnpm</span> add -g github:huma-protocol/scanner
+
+<span class="c"># Verify</span>
+<span class="fn">huma</span> --version    <span class="c"># huma v0.2.0</span></pre>
+
+      <h2 id="first-scan">Your first scan</h2>
+      <p>Three things required before you can scan: an Alchemy API key (free tier), a Helius API key (free tier), and an Ed25519 signing keypair (generated locally).</p>
+
+      <h3>1. Get the free-tier API keys</h3>
+      <ul>
+        <li><strong>Alchemy</strong> (EVM RPC): <a href="https://dashboard.alchemy.com">dashboard.alchemy.com</a> · 30M compute units/month free · enable <strong>Ethereum Mainnet</strong> + <strong>Base</strong> on your app</li>
+        <li><strong>Helius</strong> (Solana RPC): <a href="https://dashboard.helius.dev">dashboard.helius.dev</a> · 1M credits/month free · 10 req/sec</li>
+      </ul>
+
+      <h3>2. Generate a local POC signing keypair</h3>
+      <pre><span class="c"># From inside the scanner directory (or any dir with @noble/ed25519 installed)</span>
+<span class="fn">node</span> --input-type=module -e <span class="s">"import('@noble/ed25519').then(async e =&gt; {
+  const sk = e.utils.randomPrivateKey();
+  const pk = await e.getPublicKeyAsync(sk);
+  console.log('HUMA_SIGNING_PRIVATE_KEY_B64=' + Buffer.from(sk).toString('base64'));
+  console.log('HUMA_PUBLIC_KEY_B64=' + Buffer.from(pk).toString('base64'));
+})"</span></pre>
+
+      <h3>3. Drop the keys into a .env file</h3>
+      <pre><span class="c"># In the directory where you'll run huma scan</span>
+ALCHEMY_API_KEY=alch_xxx
+HELIUS_API_KEY=hel_xxx
+HUMA_SIGNING_PRIVATE_KEY_B64=base64-encoded-32-bytes
+HUMA_PUBLIC_KEY_ID=huma_pk_poc_local</pre>
+
+      <h3>4. Scan</h3>
+      <pre><span class="c"># File mode</span>
+<span class="fn">huma</span> scan ./wallets.csv
+
+<span class="c"># Stdin mode (pipe-friendly)</span>
+<span class="fn">cat</span> wallets.csv | <span class="fn">huma</span> scan -
+
+<span class="c"># With plain-English commentary per wallet</span>
+<span class="fn">huma</span> scan ./wallets.csv --explain
+
+<span class="c"># Silent mode — only emits the signed JSON path on stdout</span>
+<span class="fn">huma</span> scan ./wallets.csv --quiet</pre>
+
+      <h2 id="interpreting">Interpreting the report</h2>
+      <p>Every scan writes three files alongside each other:</p>
+      <table>
+        <thead><tr><th>File</th><th>Use case</th></tr></thead>
+        <tbody>
+          <tr><td><code>&lt;name&gt;.json</code></td><td>Signed payload — feed into your downstream code, verify offline</td></tr>
+          <tr><td><code>&lt;name&gt;.md</code></td><td>Human-readable in PRs, Slack, GitHub</td></tr>
+          <tr><td><code>&lt;name&gt;.html</code></td><td>Polished single-file report for sharing with operators / investors</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Score bands</h3>
+      <table>
+        <thead><tr><th>Score</th><th>Badge</th><th>Recommended action</th></tr></thead>
+        <tbody>
+          <tr><td>≥ 60</td><td>🟢 Clean</td><td>Accept</td></tr>
+          <tr><td>30–59</td><td>🟡 Review</td><td>Manual review · require additional proof</td></tr>
+          <tr><td>&lt; 30</td><td>🔴 High risk</td><td>Exclude or require strong additional verification</td></tr>
+          <tr><td>—</td><td>🤖 Contract</td><td>Always exclude — not a human (exchanges, multisigs, ERC20s)</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="cli-scan">huma scan</h2>
+      <p>Score a CSV of wallet addresses, write a signed report.</p>
+      <pre><span class="fn">huma</span> scan &lt;wallets.csv | -&gt; [--out=&lt;path&gt;] [--explain | --quiet | --verbosity=&lt;mode&gt;]</pre>
+      <table>
+        <thead><tr><th>Flag</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>&lt;wallets.csv&gt;</code></td><td>Path to a CSV file with columns <code>address</code>, <code>chain</code> (evm|solana), <code>label</code> (optional)</td></tr>
+          <tr><td><code>-</code></td><td>Read CSV from stdin (lets you pipe / paste)</td></tr>
+          <tr><td><code>--out=&lt;path&gt;</code></td><td>Output basename. Default: <code>./out/&lt;csv-basename&gt;</code></td></tr>
+          <tr><td><code>--verbosity=&lt;mode&gt;</code></td><td><code>off</code> | <code>short</code> (default) | <code>explanatory</code></td></tr>
+          <tr><td><code>--explain</code></td><td>Alias for <code>--verbosity=explanatory</code> — adds per-wallet plain-English notes</td></tr>
+          <tr><td><code>--quiet</code></td><td>Alias for <code>--verbosity=off</code> — only prints the JSON path on stdout (pipeable)</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="cli-update">huma update</h2>
+      <p>Check GitHub for a newer version and install it.</p>
+      <pre><span class="fn">huma</span> update              <span class="c"># check + install if newer</span>
+<span class="fn">huma</span> update --check      <span class="c"># check only, don't install</span></pre>
+      <p>The detector knows the difference between a real global install and a dev checkout / <code>npm link</code> — it won't blow away your source. Override the source URL with <code>HUMA_UPDATE_SOURCE=https://...</code> if you publish from a fork.</p>
+
+      <h2 id="cli-fetch-corpus">huma-fetch-corpus</h2>
+      <p>Populate <code>./data/sybil-corpus.csv</code> from a public LayerZero community-mirror.</p>
+      <pre><span class="fn">huma-fetch-corpus</span>                     <span class="c"># full ingest (~21K addresses)</span>
+<span class="fn">huma-fetch-corpus</span> -- --limit=500     <span class="c"># smoke test with first 500 rows</span>
+<span class="fn">huma-fetch-corpus</span> -- --append         <span class="c"># merge instead of replace</span>
+<span class="fn">huma-fetch-corpus</span> -- --source=https://your-mirror.csv</pre>
+
+      <h2 id="env">Environment variables</h2>
+      <table>
+        <thead><tr><th>Variable</th><th>Required</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>ALCHEMY_API_KEY</code></td><td>yes</td><td>EVM RPC — free tier at dashboard.alchemy.com</td></tr>
+          <tr><td><code>HELIUS_API_KEY</code></td><td>yes</td><td>Solana RPC — free tier at dashboard.helius.dev</td></tr>
+          <tr><td><code>HUMA_SIGNING_PRIVATE_KEY_B64</code></td><td>yes</td><td>Base64-encoded 32-byte Ed25519 private key</td></tr>
+          <tr><td><code>HUMA_PUBLIC_KEY_ID</code></td><td>no</td><td>Short label for the public key (default: <code>huma_pk_poc_local</code>)</td></tr>
+          <tr><td><code>HUMA_UPDATE_SOURCE</code></td><td>no</td><td>Override the version-check URL for <code>huma update</code></td></tr>
+          <tr><td><code>HUMA_UPDATE_INSTALL_CMD</code></td><td>no</td><td>Override the install command (default: <code>npm install -g github:huma-protocol/scanner</code>)</td></tr>
+          <tr><td><code>NO_COLOR</code> / <code>FORCE_COLOR</code></td><td>no</td><td>Standard ANSI color toggles</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="formula">Variant A (wallet-graph scoring)</h2>
+      <p>For <code>handle_type ∈ {wallet, ens}</code> — the primary path for airdrop sybil defense:</p>
+      <pre>score = round(
+  min(100, max(0,
+    ( wallet_cluster_contribution    <span class="c">// up to 50 points — dominant</span>
+    + onchain_history_contribution   <span class="c">// up to 25 points</span>
+    + linked_identity_contribution   <span class="c">// up to 15 points</span>
+    + behavioral_contribution        <span class="c">// up to 10 points</span>
+    + time_bonus                     <span class="c">// up to 10 points</span>
+    ) * calibration_factor           <span class="c">// server-only (Phase 2)</span>
+  ))
+)</pre>
+
+      <h2 id="features">Cohort features (the four signals)</h2>
+      <ol>
+        <li><strong>shared_funder</strong> — multiple wallets in the scan funded from the same source. Penalty up to -15.</li>
+        <li><strong>sync_timing</strong> — first on-chain activity within the same 4-hour window. Penalty up to -15.</li>
+        <li><strong>common_exit</strong> — wallets send outputs to the same recipient. Penalty up to -10.</li>
+        <li><strong>cluster_overlap</strong> — wallet (or its funder/exit) appears in the labeled-sybil corpus. Penalty up to -25 (the moat-relevant signal).</li>
+      </ol>
+
+      <h2 id="corpus">Corpus integration</h2>
+      <p>The labeled-sybil corpus is loaded from <code>./data/sybil-corpus.csv</code> in cwd (or the install dir as fallback). Schema:</p>
+      <pre>address,chain,source,confidence,notes
+0xab12...,evm,layerzero,0.85,"joint analysis by LayerZero+Chaos+Nansen"
+0xcd34...,evm,hop,0.9,"hop-protocol issue #192"</pre>
+      <p>The corpus is <strong>gitignored</strong> — corpus data is local, not source. Run <code>huma-fetch-corpus</code> to populate it from the LayerZero community mirror (~21K addresses).</p>
+
+      <h2 id="contracts">Contract detection (with EIP-7702 awareness)</h2>
+      <p>Before scoring an EVM address, the scanner calls <code>eth_getCode</code>:</p>
+      <ul>
+        <li><code>0x</code> → EOA (score normally)</li>
+        <li><code>0xef0100 + 40-hex-char address</code> (48 chars total) → <strong>EIP-7702 delegation</strong> — still an EOA, score normally</li>
+        <li>Anything else → <strong>contract</strong> (exchange, bridge, multisig, ERC20) → score = 0, badge = 🤖</li>
+      </ul>
+      <p>The EIP-7702 case matters because legacy tooling misclassifies any smart-wallet user as a contract. HUMA correctly identifies the underlying EOA.</p>
+
+      <h2 id="api-score">GET /v1/score/:handle <span class="v-pill" style="background: rgba(245,158,11,0.15); color: var(--amber-soft);">phase 2</span></h2>
+      <p>Returns the signed score for a wallet, ENS name, X handle, or FID. Authenticated via API key.</p>
+      <pre><span class="fn">curl</span> https://api.huma.dev/v1/score/yassine.eth \
+  -H <span class="s">"Authorization: Bearer huma_sk_xxx"</span></pre>
+      <p>Response:</p>
+      <pre>{
+  <span class="s">"data"</span>: {
+    <span class="s">"handle"</span>: <span class="s">"yassine.eth"</span>,
+    <span class="s">"score"</span>: <span class="n">73</span>,
+    <span class="s">"confidence"</span>: <span class="n">0.81</span>,
+    <span class="s">"age_days"</span>: <span class="n">412</span>,
+    <span class="s">"computed_at"</span>: <span class="s">"2026-05-15T14:23:00Z"</span>,
+    <span class="s">"algorithm_version"</span>: <span class="s">"v0.1"</span>,
+    <span class="s">"public_key_id"</span>: <span class="s">"huma_pk_2026q2"</span>,
+    <span class="s">"signature"</span>: <span class="s">"ed25519:MEUCIQD..."</span>
+  },
+  <span class="s">"error"</span>: <span class="k">null</span>
+}</pre>
+
+      <h2 id="api-verify">GET /v1/verify <span class="v-pill" style="background: rgba(245,158,11,0.15); color: var(--amber-soft);">phase 2</span></h2>
+      <p>Public key registry for verifying score signatures. Heavily cached (24h edge cache). No auth required.</p>
+
+      <h2 id="api-feedback">POST /v1/feedback <span class="v-pill" style="background: rgba(245,158,11,0.15); color: var(--amber-soft);">phase 2</span></h2>
+      <p>Report a post-event outcome for a wallet HUMA scored. Feeds the outcomes flywheel — sending feedback unlocks <a href="pricing.html">asymmetric service quality</a> (fresher recomputes, per-integration threshold tuning, free Pro tier).</p>
+
+      <div class="callout">
+        <strong>License.</strong> The code is <a href="https://github.com/huma-protocol/scanner/blob/main/LICENSE">Business Source License 1.1</a> — free to audit, free for internal production use, restricted only for offering as a hosted commercial service. Change date: 2030-01-01 → Apache 2.0.
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+  // Highlight current section in sidebar on scroll
+  const links = document.querySelectorAll('.nav-link[href^="#"]');
+  const headings = [...links].map((l) => document.querySelector(l.getAttribute('href'))).filter(Boolean);
+  function onScroll() {
+    const top = window.scrollY + 100;
+    let active = headings[0];
+    for (const h of headings) {
+      if (h.offsetTop <= top) active = h;
+    }
+    if (!active) return;
+    const activeId = active.id;
+    links.forEach((l) => l.classList.toggle('active', l.getAttribute('href') === '#' + activeId));
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+</script>
+
+</body>
+</html>
