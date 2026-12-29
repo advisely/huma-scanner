@@ -1,5 +1,9 @@
 # Dashboard Spec — app.huma.dev
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 The authenticated experience. Three jobs: show me my score, let me manage signals, let me manage API keys.
 
 ## Layout

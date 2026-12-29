@@ -13,19 +13,25 @@
 //   - Exit 0 if no changes, 0 if changes (this isn't a check), 1 on error,
 //     2 on invalid signature
 
-import { readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { verifyReport } from '@huma-protocol/sdk';
+import { VerifyError, verifyReport } from '@huma-protocol/sdk';
 import type { ScoredWallet, SignedReport } from '@huma-protocol/sdk';
-import { readPublicKeyFromEnv } from './init.js';
-import { c, done, fail, header, icon, kv, section, step } from './ui.js';
+import { readArgs } from './args.js';
+import { normalizeAddress } from './providers.js';
+import { SELF_CHECK, findPublicKey, readReport } from './report-file.js';
+import { jsonText, plain } from './text.js';
+import { c, done, fail, header, icon, kv, note, section, step } from './ui.js';
 
-export type ChangeKind = 'band_change' | 'score_change_significant' | 'new' | 'removed' | 'unchanged';
+export type ChangeKind =
+  | 'band_change'
+  | 'score_change_significant'
+  | 'new'
+  | 'removed'
+  | 'unchanged';
 
 export interface WalletDiff {
   address: string;
+  network?: string;
+  resolved_address?: string;
   label: string | null;
   kind: ChangeKind;
   oldScore: number | null;
@@ -44,71 +50,76 @@ export interface DiffSummary {
   significant_score_changes: WalletDiff[];
   added: WalletDiff[];
   removed: WalletDiff[];
+  /** Listed more than once in a report, so it is not clear which rows to compare. */
+  unmatched_addresses: string[];
 }
 
 const SIGNIFICANT_SCORE_DELTA = 10; // points
+
+/** Rows by wallet. Older reports can have several rows for one address. */
+function byWallet(wallets: ScoredWallet[], perNetwork: boolean): Map<string, ScoredWallet[]> {
+  const rows = new Map<string, ScoredWallet[]>();
+  for (const w of wallets) {
+    // Reports from before 0.8.0 wrote emoji names with U+FE0F.
+    const address = normalizeAddress(w).replaceAll('\ufe0f', '');
+    const key = perNetwork ? `${w.network}:${w.resolved_address ?? address}` : address;
+    const same = rows.get(key);
+    if (same) same.push(w);
+    else rows.set(key, [w]);
+  }
+  return rows;
+}
+
+function change(kind: ChangeKind, o: ScoredWallet | null, n: ScoredWallet | null): WalletDiff {
+  const w = (n ?? o)!;
+  return {
+    address: w.address,
+    network: w.network,
+    resolved_address: w.resolved_address,
+    label: n?.label ?? o?.label ?? null,
+    kind,
+    oldScore: o?.score ?? null,
+    newScore: n?.score ?? null,
+    oldBand: o?.recommended_action ?? null,
+    newBand: n?.recommended_action ?? null,
+  };
+}
 
 /**
  * Compute the diff between two reports. Pure function — no I/O. Easy to test.
  */
 export function computeDiff(oldReport: SignedReport, newReport: SignedReport): DiffSummary {
-  const oldByAddr = new Map(oldReport.wallets.map((w) => [w.address, w]));
-  const newByAddr = new Map(newReport.wallets.map((w) => [w.address, w]));
+  // Reports from before 0.8.0 do not state the network: then only the address counts.
+  const perNetwork = [...oldReport.wallets, ...newReport.wallets].every((w) => w.network);
+  const before = byWallet(oldReport.wallets, perNetwork);
+  const after = byWallet(newReport.wallets, perNetwork);
 
   const bandChanges: WalletDiff[] = [];
   const scoreChanges: WalletDiff[] = [];
   const added: WalletDiff[] = [];
   const removed: WalletDiff[] = [];
+  const unmatched: string[] = [];
 
-  for (const [addr, n] of newByAddr) {
-    const o = oldByAddr.get(addr);
-    if (!o) {
-      added.push({
-        address: addr,
-        label: n.label,
-        kind: 'new',
-        oldScore: null,
-        newScore: n.score,
-        oldBand: null,
-        newBand: n.recommended_action,
-      });
-      continue;
-    }
-    if (o.recommended_action !== n.recommended_action) {
-      bandChanges.push({
-        address: addr,
-        label: n.label ?? o.label,
-        kind: 'band_change',
-        oldScore: o.score,
-        newScore: n.score,
-        oldBand: o.recommended_action,
-        newBand: n.recommended_action,
-      });
-    } else if (Math.abs(n.score - o.score) >= SIGNIFICANT_SCORE_DELTA) {
-      scoreChanges.push({
-        address: addr,
-        label: n.label ?? o.label,
-        kind: 'score_change_significant',
-        oldScore: o.score,
-        newScore: n.score,
-        oldBand: o.recommended_action,
-        newBand: n.recommended_action,
-      });
+  for (const [key, rows] of after) {
+    const old = before.get(key);
+    const [n] = rows as [ScoredWallet];
+    if (!old) {
+      for (const w of rows) added.push(change('new', null, w));
+    } else if (old.length > 1 || rows.length > 1) {
+      // Which row belongs to which would be a guess.
+      unmatched.push(n.address);
+    } else {
+      const [o] = old as [ScoredWallet];
+      if (o.recommended_action !== n.recommended_action) {
+        bandChanges.push(change('band_change', o, n));
+      } else if (Math.abs(n.score - o.score) >= SIGNIFICANT_SCORE_DELTA) {
+        scoreChanges.push(change('score_change_significant', o, n));
+      }
     }
   }
-
-  for (const [addr, o] of oldByAddr) {
-    if (!newByAddr.has(addr)) {
-      removed.push({
-        address: addr,
-        label: o.label,
-        kind: 'removed',
-        oldScore: o.score,
-        newScore: null,
-        oldBand: o.recommended_action,
-        newBand: null,
-      });
-    }
+  for (const [key, rows] of before) {
+    if (after.has(key)) continue;
+    for (const w of rows) removed.push(change('removed', w, null));
   }
 
   return {
@@ -121,19 +132,23 @@ export function computeDiff(oldReport: SignedReport, newReport: SignedReport): D
     significant_score_changes: scoreChanges,
     added,
     removed,
+    unmatched_addresses: unmatched,
   };
 }
 
-// ─────────────── Public-key resolution (mirrors verify-cmd.ts) ───────────────
+const short = (address: string) =>
+  address.length > 16 ? `${address.slice(0, 8)}…${address.slice(-6)}` : address;
 
-function resolvePublicKey(flag?: string): string | null {
-  if (flag) return flag;
-  if (process.env.HUMA_PUBLIC_KEY_B64) return process.env.HUMA_PUBLIC_KEY_B64;
-  const fromCwd = readPublicKeyFromEnv(join(process.cwd(), '.env'));
-  if (fromCwd) return fromCwd;
-  const homeKey = join(homedir(), '.huma', 'pk.b64');
-  if (existsSync(homeKey)) return readFileSync(homeKey, 'utf8').trim();
-  return null;
+/** Always the address: a label is free text and can say anything. */
+export function nameOf(w: WalletDiff): string {
+  const to = w.resolved_address ? ` → ${short(w.resolved_address)}` : '';
+  const at = w.network ? ` (${w.network})` : '';
+  return plain(`${to ? w.address : short(w.address)}${to}${at}`);
+}
+
+/** Goes last on a line, so that it cannot stand in for the verdict. */
+export function labelOf(w: WalletDiff): string {
+  return w.label ? ` · ${plain(w.label).slice(0, 40)}` : '';
 }
 
 // ─────────────── CLI runner ───────────────
@@ -173,44 +188,44 @@ function printHelp(): void {
 }
 
 export async function runDiff(args: string[]): Promise<number> {
-  if (args.includes('--help') || args.includes('-h')) {
+  const parsed = readArgs(args, {
+    json: 'boolean',
+    'no-verify': 'boolean',
+    'public-key': 'value',
+    help: 'boolean',
+  });
+  if (!parsed) return 2;
+  const { positional, flags } = parsed;
+  if (flags.help) {
     printHelp();
     return 0;
   }
-
-  const positional = args.filter((a) => !a.startsWith('--'));
-  const flags = Object.fromEntries(
-    args
-      .filter((a) => a.startsWith('--'))
-      .map((a) => {
-        const [k, v] = a.replace(/^--/, '').split('=');
-        return [k, v ?? 'true'];
-      })
-  );
-
-  if (positional.length < 2) {
+  const [oldPath, newPath] = positional;
+  if (!oldPath || !newPath) {
     fail('Need two report paths', 'Usage: huma diff <old.json> <new.json> [--json] [--no-verify]');
-    return 1;
+    return 2;
   }
-
-  const jsonOut = flags.json === 'true';
-  const skipVerify = flags['no-verify'] === 'true';
+  if (positional.length > 2) {
+    fail('Two reports at a time', 'Usage: huma diff <old.json> <new.json> [--json] [--no-verify]');
+    return 2;
+  }
+  const jsonOut = flags.json === true;
 
   if (!jsonOut) header('HUMA Diff', 'compare two signed reports');
 
   let oldR: SignedReport;
   let newR: SignedReport;
   try {
-    oldR = JSON.parse(await readFile(positional[0]!, 'utf8')) as SignedReport;
-    newR = JSON.parse(await readFile(positional[1]!, 'utf8')) as SignedReport;
+    oldR = readReport(oldPath);
+    newR = readReport(newPath);
   } catch (err) {
-    fail('Could not read report', err instanceof Error ? err.message : String(err));
+    fail('Could not read a signed report', err instanceof Error ? err.message : String(err));
     return 1;
   }
 
-  if (!skipVerify) {
-    const pk = resolvePublicKey(flags['public-key']);
-    if (!pk) {
+  if (!flags['no-verify']) {
+    const found = findPublicKey(flags['public-key'] as string | undefined);
+    if (!found) {
       fail(
         'No public key found for signature verification',
         'Pass --public-key=<b64>, set HUMA_PUBLIC_KEY_B64, or use --no-verify to skip'
@@ -219,8 +234,8 @@ export async function runDiff(args: string[]): Promise<number> {
     }
     if (!jsonOut) section('Verifying signatures');
     try {
-      const oldOk = await verifyReport(oldR, pk);
-      const newOk = await verifyReport(newR, pk);
+      const oldOk = await verifyReport(oldR, found.key);
+      const newOk = await verifyReport(newR, found.key);
       if (!oldOk) {
         fail('Old report signature INVALID', 'Either tampered or signed with a different key');
         return 2;
@@ -232,17 +247,21 @@ export async function runDiff(args: string[]): Promise<number> {
       if (!jsonOut) {
         step('ok', 'old report signature valid');
         step('ok', 'new report signature valid');
+        kv('public key', found.key);
+        kv('from', found.source);
       }
+      // On stderr, so also next to --json.
+      if (found.selfCheck) note(SELF_CHECK);
     } catch (err) {
       fail('Verification error', err instanceof Error ? err.message : String(err));
-      return 1;
+      return err instanceof VerifyError ? 2 : 1;
     }
   }
 
   const diff = computeDiff(oldR, newR);
 
   if (jsonOut) {
-    process.stdout.write(`${JSON.stringify(diff, null, 2)}\n`);
+    process.stdout.write(`${jsonText(diff)}\n`);
     return 0;
   }
 
@@ -254,26 +273,39 @@ export async function runDiff(args: string[]): Promise<number> {
   kv('new cohort size', String(diff.new_cohort_size));
 
   section('Changes');
+  const unmatched = diff.unmatched_addresses;
+  if (unmatched.length > 0) {
+    step(
+      'warn',
+      `${unmatched.length} address(es) not compared: listed more than once, and without the network in both reports the rows cannot be matched`
+    );
+    for (const address of unmatched.slice(0, 20)) note(plain(address));
+    if (unmatched.length > 20) note(`and ${unmatched.length - 20} more (see --json)`);
+  }
   if (diff.total_changes === 0) {
     step('ok', 'no changes detected');
-    done('Diff complete — reports are equivalent');
+    done(unmatched.length > 0 ? 'Diff complete' : 'Diff complete — reports are equivalent');
     return 0;
   }
 
   if (diff.band_changes.length > 0) {
     console.error('');
-    console.error(`    ${c.bold(c.amberSoft('● band changes'))} ${c.text3(`(${diff.band_changes.length})`)}`);
+    console.error(
+      `    ${c.bold(c.amberSoft('● band changes'))} ${c.text3(`(${diff.band_changes.length})`)}`
+    );
     for (const ch of diff.band_changes.slice(0, 50)) {
-      const handle = ch.label ?? `${ch.address.slice(0, 10)}…`;
+      const handle = nameOf(ch);
       const arrow = c.text3('→');
-      const oldBand = bandColor(ch.oldBand)(ch.oldBand ?? '-');
-      const newBand = bandColor(ch.newBand)(ch.newBand ?? '-');
+      const oldBand = bandColor(ch.oldBand)(plain(ch.oldBand ?? '-'));
+      const newBand = bandColor(ch.newBand)(plain(ch.newBand ?? '-'));
       console.error(
-        `      ${c.text2(pad(handle, 28))} ${oldBand} ${c.text3(`(${ch.oldScore})`)} ${arrow} ${newBand} ${c.text3(`(${ch.newScore})`)}`
+        `      ${c.text2(pad(handle, 40))} ${oldBand} ${c.text3(`(${plain(ch.oldScore)})`)} ${arrow} ${newBand} ${c.text3(`(${plain(ch.newScore)})`)}${c.text3(labelOf(ch))}`
       );
     }
     if (diff.band_changes.length > 50) {
-      console.error(`      ${c.dim(c.text3(`… and ${diff.band_changes.length - 50} more (use --json)`))}`);
+      console.error(
+        `      ${c.dim(c.text3(`… and ${diff.band_changes.length - 50} more (use --json)`))}`
+      );
     }
   }
   if (diff.significant_score_changes.length > 0) {
@@ -282,11 +314,11 @@ export async function runDiff(args: string[]): Promise<number> {
       `    ${c.bold(c.text2('● significant score shifts'))} ${c.text3(`(${diff.significant_score_changes.length}, same band, ≥${SIGNIFICANT_SCORE_DELTA}pt move)`)}`
     );
     for (const ch of diff.significant_score_changes.slice(0, 20)) {
-      const handle = ch.label ?? `${ch.address.slice(0, 10)}…`;
+      const handle = nameOf(ch);
       const delta = (ch.newScore ?? 0) - (ch.oldScore ?? 0);
       const deltaStr = delta > 0 ? c.pulseBright(`+${delta}`) : c.redSoft(String(delta));
       console.error(
-        `      ${c.text2(pad(handle, 28))} ${c.text3(String(ch.oldScore))} → ${c.text3(String(ch.newScore))} ${deltaStr}`
+        `      ${c.text2(pad(handle, 40))} ${c.text3(plain(ch.oldScore))} → ${c.text3(plain(ch.newScore))} ${deltaStr}${c.text3(labelOf(ch))}`
       );
     }
   }
@@ -294,17 +326,22 @@ export async function runDiff(args: string[]): Promise<number> {
     console.error('');
     console.error(`    ${c.bold(c.pulseBright('● added'))} ${c.text3(`(${diff.added.length})`)}`);
     for (const ch of diff.added.slice(0, 20)) {
-      const handle = ch.label ?? `${ch.address.slice(0, 10)}…`;
-      console.error(`      ${c.text2(pad(handle, 28))} ${bandColor(ch.newBand)(ch.newBand ?? '-')} ${c.text3(`(${ch.newScore})`)}`);
+      const handle = nameOf(ch);
+      console.error(
+        `      ${c.text2(pad(handle, 40))} ${bandColor(ch.newBand)(plain(ch.newBand ?? '-'))} ${c.text3(`(${plain(ch.newScore)})`)}${c.text3(labelOf(ch))}`
+      );
     }
-    if (diff.added.length > 20) console.error(`      ${c.dim(c.text3(`… and ${diff.added.length - 20} more`))}`);
+    if (diff.added.length > 20)
+      console.error(`      ${c.dim(c.text3(`… and ${diff.added.length - 20} more`))}`);
   }
   if (diff.removed.length > 0) {
     console.error('');
     console.error(`    ${c.bold(c.text3('● removed'))} ${c.text3(`(${diff.removed.length})`)}`);
     for (const ch of diff.removed.slice(0, 20)) {
-      const handle = ch.label ?? `${ch.address.slice(0, 10)}…`;
-      console.error(`      ${c.text2(pad(handle, 28))} ${bandColor(ch.oldBand)(ch.oldBand ?? '-')} ${c.text3(`(${ch.oldScore})`)}`);
+      const handle = nameOf(ch);
+      console.error(
+        `      ${c.text2(pad(handle, 40))} ${bandColor(ch.oldBand)(plain(ch.oldBand ?? '-'))} ${c.text3(`(${plain(ch.oldScore)})`)}${c.text3(labelOf(ch))}`
+      );
     }
   }
 

@@ -2,10 +2,21 @@
 // Produces a single-file styled page per scan — same aesthetic as ../../demo/index.html
 // (dark mode, pulse green, JetBrains Mono numerics, Linear/Vercel-adjacent).
 //
-// No JavaScript, no external dependencies beyond Google Fonts. Safe to send as an
-// email attachment or screenshot for a pilot customer.
+// No JavaScript and no network request: opening the file tells nobody that it was
+// opened. Inter and JetBrains Mono are used when installed, else a system font.
 
+import {
+  type Band,
+  CAVEATS,
+  HOW_TO_VERIFY,
+  bandOf,
+  bandRanges,
+  corpusLine,
+  groupByBand,
+  reportWarnings,
+} from './bands.js';
 import type { ScoredWallet, SignedReport } from './score-and-sign.js';
+import { plain } from './text.js';
 
 const HTML_ESCAPE: Record<string, string> = {
   '&': '&amp;',
@@ -16,7 +27,7 @@ const HTML_ESCAPE: Record<string, string> = {
 };
 
 function esc(s: unknown): string {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAPE[c] ?? c);
+  return plain(s).replace(/[&<>"']/g, (c) => HTML_ESCAPE[c] ?? c);
 }
 
 function short(addr: string): string {
@@ -24,12 +35,12 @@ function short(addr: string): string {
   return `${addr.slice(0, 8)}…${addr.slice(-6)}`;
 }
 
-function scoreColor(score: number, addressType?: string): string {
-  if (addressType === 'contract') return '#A1A1AA'; // grey — not a human, not a sybil
-  if (score >= 60) return '#0FA46E';
-  if (score >= 30) return '#F59E0B';
-  return '#DC2626';
-}
+const BAND_COLOR: Record<Band, string> = {
+  contract: '#A1A1AA', // grey — not a human, not a sybil
+  high: '#DC2626',
+  review: '#F59E0B',
+  clean: '#0FA46E',
+};
 
 function ringSvg(score: number, color: string): string {
   const r = 56;
@@ -46,8 +57,8 @@ function ringSvg(score: number, color: string): string {
 
 function renderWalletCard(w: ScoredWallet): string {
   const isContract = w.address_type === 'contract';
-  const color = scoreColor(w.score, w.address_type);
-  const displayScore = isContract ? '🤖' : String(w.score);
+  const color = BAND_COLOR[bandOf(w)];
+  const displayScore = isContract ? '🤖' : esc(w.score);
   const displayLabel = isContract ? 'contract' : 'score';
   const evidence = w.features.evidence.map((e) => `<li>${esc(e)}</li>`).join('');
   const corpusHits = w.features.cluster_overlap_hits
@@ -85,12 +96,13 @@ function renderWalletCard(w: ScoredWallet): string {
         </div>
       </div>
       <div class="wallet-meta">
-        <div class="wallet-type">${esc(w.chain)}${w.label ? ` · ${esc(w.label)}` : ''}</div>
+        <div class="wallet-type">${esc(w.network ?? w.chain)}${w.label ? ` · ${esc(w.label)}` : ''}</div>
         <div class="wallet-addr"><code>${esc(w.address)}</code></div>
+        ${w.resolved_address ? `<div class="wallet-addr">resolved to <code>${esc(w.resolved_address)}</code></div>` : ''}
         <div class="stat-row">
           <div class="stat"><span class="stat-v">${w.confidence.toFixed(2)}</span><span class="stat-k">confidence</span></div>
-          <div class="stat"><span class="stat-v">${w.age_days ?? '—'}</span><span class="stat-k">age days</span></div>
-          <div class="stat"><span class="stat-v">${w.tx_count}</span><span class="stat-k">tx count</span></div>
+          <div class="stat"><span class="stat-v">${esc(w.age_days ?? '—')}</span><span class="stat-k">age days</span></div>
+          <div class="stat"><span class="stat-v">${esc(w.tx_count)}</span><span class="stat-k">tx count</span></div>
         </div>
       </div>
     </header>
@@ -110,21 +122,21 @@ function renderWalletCard(w: ScoredWallet): string {
 
 export function renderHtml(signed: SignedReport): string {
   const sorted = [...signed.wallets].sort((a, b) => a.score - b.score);
-  const contracts = sorted.filter((w) => w.address_type === 'contract');
-  const eoas = sorted.filter((w) => w.address_type !== 'contract');
-  const high = eoas.filter((w) => w.score < 30);
-  const mid = eoas.filter((w) => w.score >= 30 && w.score < 60);
-  const clean = eoas.filter((w) => w.score >= 60);
+  const bands = groupByBand(sorted);
+  const contracts = bands.contract;
+  const ranges = bandRanges(signed.thresholds);
+  const corpus = corpusLine(signed);
+  const warnings = reportWarnings(signed)
+    .map((text) => `<div class="warning">⚠ ${esc(text)}</div>`)
+    .join('');
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>HUMA scan — ${esc(signed.scanned_at)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg-0: #0A0A0B; --bg-1: #111114; --bg-2: #18181B; --bg-3: #1F1F23; --bg-4: #27272A;
@@ -151,7 +163,7 @@ export function renderHtml(signed: SignedReport): string {
   header.report-head { display: flex; align-items: start; justify-content: space-between; gap: 24px; margin-bottom: 32px; flex-wrap: wrap; }
   .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
   .logo svg { display: block; }
-  .meta { font-family: 'JetBrains Mono'; font-size: 12px; color: var(--text-3); text-align: right; line-height: 1.7; }
+  .meta { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-3); text-align: right; line-height: 1.7; }
   .meta b { color: var(--text-1); font-weight: 500; }
 
   h1 { font-size: 36px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; margin-bottom: 8px; }
@@ -175,11 +187,17 @@ export function renderHtml(signed: SignedReport): string {
   .summary-cell.high { border-left: 3px solid var(--red); }
   .summary-cell.mid  { border-left: 3px solid var(--amber); }
   .summary-cell.clean{ border-left: 3px solid var(--pulse); }
-  .summary-num { font-family: 'JetBrains Mono'; font-size: 32px; font-weight: 600; color: var(--text-0); }
+  .summary-num { font-family: 'JetBrains Mono', monospace; font-size: 32px; font-weight: 600; color: var(--text-0); }
   .summary-num.red { color: var(--red-soft); }
   .summary-num.amber { color: var(--amber-soft); }
   .summary-num.green { color: var(--pulse-bright); }
   .summary-lbl { font-size: 12px; color: var(--text-2); }
+
+  .warning {
+    margin-top: 18px; padding: 14px 18px; border-radius: 10px;
+    background: rgba(245, 158, 11, 0.08); border: 1px solid var(--amber);
+    font-size: 14px; color: var(--amber-soft);
+  }
 
   .reco {
     margin: 22px 0 0; padding: 16px 20px;
@@ -207,7 +225,7 @@ export function renderHtml(signed: SignedReport): string {
     position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center;
   }
-  .ring-num { font-family: 'JetBrains Mono'; font-size: 38px; font-weight: 600; letter-spacing: -0.02em; }
+  .ring-num { font-family: 'JetBrains Mono', monospace; font-size: 38px; font-weight: 600; letter-spacing: -0.02em; }
   .ring-label { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 2px; }
 
   .wallet-meta { display: flex; flex-direction: column; gap: 8px; }
@@ -215,7 +233,7 @@ export function renderHtml(signed: SignedReport): string {
   .wallet-addr code { font-size: 14px; color: var(--text-0); word-break: break-all; }
   .stat-row { display: flex; gap: 24px; margin-top: 6px; flex-wrap: wrap; }
   .stat { display: flex; flex-direction: column; }
-  .stat-v { font-family: 'JetBrains Mono'; font-size: 18px; color: var(--text-0); font-weight: 600; }
+  .stat-v { font-family: 'JetBrains Mono', monospace; font-size: 18px; color: var(--text-0); font-weight: 600; }
   .stat-k { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px; }
 
   .wallet-evidence { margin-top: 24px; }
@@ -224,17 +242,17 @@ export function renderHtml(signed: SignedReport): string {
   .wallet-evidence li::before { content: '·'; position: absolute; left: 4px; color: var(--text-3); }
   .wallet-evidence .hits li { background: rgba(220, 38, 38, 0.04); border-left: 2px solid var(--red); margin: 4px 0; padding: 8px 12px; border-radius: 0 6px 6px 0; }
   .wallet-evidence .hits li::before { content: ''; }
-  .hit-tag { font-family: 'JetBrains Mono'; font-size: 11px; color: var(--red-soft); margin-right: 6px; }
+  .hit-tag { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--red-soft); margin-right: 6px; }
 
   .wallet-breakdown { margin-top: 24px; }
   .bd { display: flex; flex-direction: column; gap: 6px; }
   .bd-row { display: grid; grid-template-columns: 200px 1fr 60px; align-items: center; gap: 14px; font-size: 13px; }
   @media (max-width: 700px) { .bd-row { grid-template-columns: 1fr; row-gap: 4px; } }
-  .bd-src { color: var(--text-1); font-family: 'JetBrains Mono'; }
+  .bd-src { color: var(--text-1); font-family: 'JetBrains Mono', monospace; }
   .bd-bar-bg { height: 6px; background: var(--bg-3); border-radius: 3px; overflow: hidden; }
   .bd-bar-fg { height: 100%; background: var(--pulse); border-radius: 3px; }
   .bd-bar-fg.neg { background: var(--red); }
-  .bd-val { font-family: 'JetBrains Mono'; text-align: right; color: var(--text-2); }
+  .bd-val { font-family: 'JetBrains Mono', monospace; text-align: right; color: var(--text-2); }
   .bd-val.neg { color: var(--red-soft); }
 
   .signature-card {
@@ -246,8 +264,8 @@ export function renderHtml(signed: SignedReport): string {
   .sig-icon { font-size: 28px; color: var(--pulse-bright); }
   .sig-body { font-size: 13.5px; color: var(--text-1); }
   .sig-body b { color: var(--text-0); }
-  .sig-body code { font-family: 'JetBrains Mono'; font-size: 12px; color: var(--pulse-bright); word-break: break-all; }
-  .sig-meta { font-family: 'JetBrains Mono'; font-size: 11px; color: var(--text-3); margin-top: 4px; }
+  .sig-body code { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--pulse-bright); word-break: break-all; }
+  .sig-meta { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-3); margin-top: 4px; }
 
   .caveats {
     margin-top: 28px; padding: 18px 22px;
@@ -258,7 +276,7 @@ export function renderHtml(signed: SignedReport): string {
 
   footer.report-foot {
     margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--border);
-    font-family: 'JetBrains Mono'; font-size: 11px; color: var(--text-3);
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-3);
     display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px;
   }
 </style>
@@ -275,14 +293,17 @@ export function renderHtml(signed: SignedReport): string {
     </div>
     <div class="meta">
       <b>Scanned:</b> ${esc(signed.scanned_at)}<br/>
-      <b>Cohort:</b> ${signed.cohort_size} wallets<br/>
+      <b>Cohort:</b> ${esc(signed.cohort_size)} wallets<br/>
+      ${corpus ? `<b>Sybil labels:</b> ${esc(corpus.entries)} (sha256 ${esc(corpus.hash)})<br/>` : ''}
+      ${signed.duplicates_removed ? `<b>Duplicate rows removed:</b> ${esc(signed.duplicates_removed)}<br/>` : ''}
       <b>Algorithm:</b> <code>${esc(signed.algorithm_version)}</code>
     </div>
   </header>
 
   <span class="eyebrow">Sybil-Risk Scan Report</span>
-  <h1>${signed.cohort_size} wallet${signed.cohort_size === 1 ? '' : 's'} scored.</h1>
-  <p>${contracts.length} contract · ${high.length} high-risk · ${mid.length} review · ${clean.length} clean. Decision-support, not autonomous denylist — every flag below carries on-chain evidence.</p>
+  <h1>${esc(signed.cohort_size)} wallet${signed.cohort_size === 1 ? '' : 's'} scored.</h1>
+  <p>${contracts.length} contract · ${bands.high.length} high-risk · ${bands.review.length} review · ${bands.clean.length} clean. Decision-support, not autonomous denylist — every flag below carries on-chain evidence.</p>
+  ${warnings}
 
   <div class="summary-grid" style="grid-template-columns: repeat(${contracts.length ? 4 : 3}, 1fr);">
     ${
@@ -295,22 +316,22 @@ export function renderHtml(signed: SignedReport): string {
         : ''
     }
     <div class="summary-cell high">
-      <div class="summary-num red">${high.length}</div>
-      <div class="summary-lbl">High risk (score &lt; 30)</div>
+      <div class="summary-num red">${bands.high.length}</div>
+      <div class="summary-lbl">High risk (${esc(ranges.high)})</div>
     </div>
     <div class="summary-cell mid">
-      <div class="summary-num amber">${mid.length}</div>
-      <div class="summary-lbl">Review (30–59)</div>
+      <div class="summary-num amber">${bands.review.length}</div>
+      <div class="summary-lbl">Review (${esc(ranges.review)})</div>
     </div>
     <div class="summary-cell clean">
-      <div class="summary-num green">${clean.length}</div>
-      <div class="summary-lbl">Clean (≥ 60)</div>
+      <div class="summary-num green">${bands.clean.length}</div>
+      <div class="summary-lbl">Clean (${esc(ranges.clean)})</div>
     </div>
   </div>
 
   <div class="reco">
-    <b>Recommended thresholds:</b>
-    exclude <code>score &lt; 30</code> · review <code>30–59</code> · accept <code>≥ 60</code>.
+    <b>Bands used:</b>
+    exclude: <code>${esc(ranges.high)}</code> · review: <code>${esc(ranges.review)}</code> · accept: <code>${esc(ranges.clean)}</code>.
     <div class="reco-note">Adjust to your false-positive tolerance. The cohort/corpus signals shown below are decision support — operator review is required before any exclusion.</div>
   </div>
 
@@ -320,18 +341,18 @@ export function renderHtml(signed: SignedReport): string {
   <div class="signature-card">
     <div class="sig-icon">●</div>
     <div class="sig-body">
-      <b>This report is Ed25519-signed.</b> Verify the signature against the public key registered at <code>${esc(signed.public_key_id)}</code>. Production keys are served via <code>/v1/verify</code>; this POC report uses a local keypair.
-      <div class="sig-meta">${esc(signed.signature)}</div>
+      ${esc(HOW_TO_VERIFY).replace(/`([^`]*)`/g, '<code>$1</code>')}
+      <div class="sig-meta">key ${esc(signed.public_key_id)} · ${esc(signed.signature)}</div>
     </div>
   </div>
 
   <div class="caveats">
-    <b>Caveats.</b> POC scanner (v0.1) — four features: shared funder, sync timing, common exit, cluster overlap against the labeled corpus. Production adds gas-pattern similarity and quest-completion timing. Scores are <b>cohort-relative</b> — a wallet that scores clean here may flag in a larger cohort where its peers become visible. Free-tier RPC limits cap probe depth; recent activity is sampled, not exhaustive.
+    <b>Caveats.</b> ${CAVEATS.map(esc).join(' ')}
   </div>
 
   <footer class="report-foot">
     <span>HUMA scanner · ${esc(signed.algorithm_version)} · ${esc(signed.scanned_at.slice(0, 10))}</span>
-    <span>${signed.cohort_size} wallet${signed.cohort_size === 1 ? '' : 's'} · ${signed.public_key_id}</span>
+    <span>${esc(signed.cohort_size)} wallet${signed.cohort_size === 1 ? '' : 's'} · ${esc(signed.public_key_id)}</span>
   </footer>
 </div>
 </body>

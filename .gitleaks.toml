@@ -1,0 +1,28 @@
+# Secret scan configuration. The full default rule set stays on.
+#
+# The entries below are documentation placeholders, matched as whole strings, so a
+# real key in the same file is still reported. Add an entry only for a value that
+# is not a credential.
+[extend]
+useDefault = true
+
+# The default rules find these two only sometimes: they rely on entropy and on the
+# words around the value.
+[[rules]]
+id = "huma-signing-key"
+description = "HUMA Ed25519 signing key"
+regex = '''HUMA_SIGNING_PRIVATE_KEY_B64["'\]]*\s*[=:]\s*["']?([A-Za-z0-9+/]{43}=)'''
+keywords = ["huma_signing_private_key_b64"]
+
+[[rules]]
+id = "huma-api-key"
+description = "HUMA API key"
+regex = '''\b(huma_sk_[A-Za-z0-9]{16,})'''
+keywords = ["huma_sk_"]
+
+[[allowlists]]
+description = "Placeholder keys and variable names used in documentation"
+regexes = [
+  '''^huma_sk_(xxx|yourkey|a1b2c3d4e5f6\.\.\.)$''',
+  '''^HUMA_SIGNING_PRIVATE_KEY_B64$''',
+]

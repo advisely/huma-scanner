@@ -1,12 +1,19 @@
 // Tests for `huma verify` command — exit codes for valid / invalid / missing-key paths.
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { utils as edUtils, getPublicKeyAsync } from '@noble/ed25519';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runDiff } from './diff-cmd.js';
 import { type ScanReport, type SignedReport, signReport } from './score-and-sign.js';
 import { runVerify } from './verify-cmd.js';
+
+// In the workers of the mutation tests, the real homedir() does not see a changed HOME.
+vi.mock('node:os', async (original) => ({
+  ...(await original<typeof import('node:os')>()),
+  homedir: () => process.env.HOME ?? '',
+}));
 
 async function makeKeypair() {
   const sk = edUtils.randomPrivateKey();
@@ -57,12 +64,14 @@ describe('runVerify', () => {
   });
   afterEach(() => {
     rmSync(tmp, { recursive: true, force: true });
+    // biome-ignore lint/performance/noDelete: process.env needs delete — assigning undefined stores the literal string "undefined", so the variable would still be set.
     delete process.env.HUMA_PUBLIC_KEY_B64;
   });
 
-  it('exits 1 with no arguments', async () => {
+  it('exits 2 with no arguments', async () => {
     const code = await runVerify([]);
-    expect(code).toBe(1);
+    expect(code).toBe(2);
+    expect(await runDiff(['one.json'])).toBe(2);
   });
 
   it('exits 1 when the file does not exist', async () => {
@@ -82,6 +91,7 @@ describe('runVerify', () => {
     const signed: SignedReport = await signReport(makeReport(), privateKeyB64, 'huma_pk_test');
     const path = join(tmp, 'signed.json');
     writeFileSync(path, JSON.stringify(signed));
+    // biome-ignore lint/performance/noDelete: process.env needs delete — assigning undefined stores the literal string "undefined", so the variable would still be set.
     delete process.env.HUMA_PUBLIC_KEY_B64;
     // No --public-key flag, no env, no ~/.huma/pk.b64 → can't resolve
     const code = await runVerify([path]);
@@ -130,5 +140,118 @@ describe('runVerify', () => {
     process.env.HUMA_PUBLIC_KEY_B64 = publicKeyB64;
     const code = await runVerify([path]);
     expect(code).toBe(0);
+  });
+
+  it.each([
+    ['another key id', { public_key_id: 'huma_pk_other' }],
+    ['a signature that is not one', { signature: 'ed25519:abc' }],
+  ])('exits 2 on %s, as for any other changed report', async (_name, change) => {
+    const { privateKeyB64, publicKeyB64 } = await makeKeypair();
+    const signed = await signReport(makeReport(), privateKeyB64, 'huma_pk_test');
+    const path = join(tmp, 'changed.json');
+    writeFileSync(path, JSON.stringify({ ...signed, ...change }));
+    expect(await runVerify([path, `--public-key=${publicKeyB64}`])).toBe(2);
+    expect(await runDiff([path, path, `--public-key=${publicKeyB64}`])).toBe(2);
+  });
+
+  /** Verify a signed file in a folder with a .env, and return the exit code and the output. */
+  async function verify(args: (key: string) => string[], edit = (text: string) => text) {
+    const { privateKeyB64, publicKeyB64 } = await makeKeypair();
+    const signed = await signReport(makeReport(), privateKeyB64, 'huma_pk_test');
+    writeFileSync(join(tmp, 'r.json'), edit(JSON.stringify(signed)));
+    writeFileSync(join(tmp, '.env'), `HUMA_PUBLIC_KEY_B64=${publicKeyB64}\n`);
+    const print = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    // Not process.chdir: the mutation tests run in workers, which do not have it.
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(tmp);
+    try {
+      const code = await runVerify([join(tmp, 'r.json'), ...args(publicKeyB64)]);
+      const out = [...print.mock.calls, ...write.mock.calls].flat().join('\n');
+      return { code, out, publicKeyB64 };
+    } finally {
+      cwd.mockRestore();
+      print.mockRestore();
+      write.mockRestore();
+    }
+  }
+
+  it('does not call a report authentic because the key in the same folder matches', async () => {
+    const { code, out, publicKeyB64 } = await verify(() => []);
+    expect(code).toBe(0);
+    expect(out).toContain('self-check');
+    expect(out).not.toMatch(/authentic/i);
+    expect(out).toContain(publicKeyB64);
+    expect(out).toContain('.env');
+  });
+
+  it('takes the key as a separate word, and says where it came from', async () => {
+    const { code, out, publicKeyB64 } = await verify((key) => ['--public-key', key]);
+    expect(code).toBe(0);
+    expect(out).not.toContain('self-check');
+    expect(out).toContain('--public-key');
+    expect(out).toContain(publicKeyB64);
+  });
+
+  it.each([
+    ['an unknown flag', ['--public-kye=x']],
+    ['an empty key', ['--public-key', '']],
+    ['a second report', ['other.json']],
+  ])('exits 2 on %s', async (_, args) => {
+    expect((await verify(() => args)).code).toBe(2);
+  });
+
+  it('refuses a report where a verdict is written twice', async () => {
+    const { code, out } = await verify(
+      () => [],
+      (text) => text.replace('"wallets":[{', '"wallets":[{"score":100,')
+    );
+    expect(code).toBe(1);
+    expect(out).toContain('twice');
+  });
+
+  it.each([
+    'null',
+    '[]',
+    '7',
+    '{"signature":"x","public_key_id":"y"}',
+    '{"wallets":[null]}',
+    '{"signature":"x","public_key_id":"y","wallets":[],"cohort_size":{"toString":1}}',
+    '{"signature":"x","public_key_id":"y","wallets":[],"cohort_size":0,"algorithm_version":"v","scanned_at":{"toString":1}}',
+  ])('exits 1 with one message on a file that holds %s', async (text) => {
+    const { code, out } = await verify(
+      () => [],
+      () => text
+    );
+    expect(code).toBe(1);
+    expect(out).toContain('Could not read a signed report');
+    expect(out).toContain('r.json: ');
+  });
+
+  it('trusts the key pinned in the home folder before one that lies next to the report', async () => {
+    const mine = await makeKeypair();
+    const home = join(tmp, 'home');
+    mkdirSync(join(home, '.huma'), { recursive: true });
+    writeFileSync(join(home, '.huma', 'pk.b64'), mine.publicKeyB64);
+    vi.stubEnv('HOME', home);
+    try {
+      // The report and the .env in its folder come from someone else.
+      const { code, out } = await verify(() => []);
+      expect(code).toBe(2);
+      expect(out).toContain(mine.publicKeyB64);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('passes over an empty key file in the home folder', async () => {
+    const home = join(tmp, 'empty-home');
+    mkdirSync(join(home, '.huma'), { recursive: true });
+    writeFileSync(join(home, '.huma', 'pk.b64'), '\n');
+    vi.stubEnv('HOME', home);
+    try {
+      expect((await verify(() => [])).code).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -2,6 +2,8 @@
 // Auto-disables colors when not a TTY or when NO_COLOR is set.
 // Truecolor (24-bit) for the brand pulse-green; falls back gracefully.
 
+import { plain } from './text.js';
+
 const useColor =
   !process.env.NO_COLOR &&
   process.env.TERM !== 'dumb' &&
@@ -112,16 +114,16 @@ export function step(
         : status === 'warn'
           ? icon.warn
           : icon.pending;
-  const metaStr = meta ? `  ${c.dim(c.text3(meta))}` : '';
-  console.error(`    ${sym} ${c.text2(message)}${metaStr}`);
+  const metaStr = meta ? `  ${c.dim(c.text3(plain(meta)))}` : '';
+  console.error(`    ${sym} ${c.text2(plain(message))}${metaStr}`);
 }
 
 export function bullet(message: string): void {
-  console.error(`    ${icon.bullet} ${c.text3(message)}`);
+  console.error(`    ${icon.bullet} ${c.text3(plain(message))}`);
 }
 
 export function note(message: string): void {
-  console.error(`      ${c.dim(c.text3(message))}`);
+  console.error(`      ${c.dim(c.text3(plain(message)))}`);
 }
 
 export function summary(
@@ -148,19 +150,22 @@ export function summary(
 
 export function kv(key: string, value: string, status: 'ok' | 'warn' | 'fail' = 'ok'): void {
   const sym = status === 'ok' ? icon.ok : status === 'warn' ? icon.warn : icon.fail;
-  console.error(`    ${sym} ${c.text2(pad(key, 24))} ${c.text3(value)}`);
+  console.error(`    ${sym} ${c.text2(pad(key, 24))} ${c.text3(plain(value))}`);
 }
 
 export function fail(message: string, hint?: string): void {
   console.error('');
-  console.error(`  ${icon.fail} ${c.bold(c.red('Error'))}  ${c.text(message)}`);
-  if (hint) console.error(`      ${c.dim(c.text3(hint))}`);
+  console.error(`  ${icon.fail} ${c.bold(c.red('Error'))}  ${c.text(plain(message))}`);
+  // Line breaks in a hint are ours; anything else that moves the cursor is not.
+  for (const line of hint?.split('\n') ?? []) {
+    console.error(`      ${c.dim(c.text3(plain(line.trimStart())))}`);
+  }
   console.error('');
 }
 
 export function done(message: string): void {
   console.error('');
-  console.error(`  ${icon.ok} ${c.bold(c.pulseBright(message))}`);
+  console.error(`  ${icon.ok} ${c.bold(c.pulseBright(plain(message)))}`);
   console.error('');
 }
 
@@ -407,11 +412,11 @@ export class RateEstimator {
 
 // ─────────────────────── RPC cost estimation ───────────────────────
 //
-// Free-tier quotas are the real ceiling on this tool (see docs/COST_MODEL.md).
+// Free-tier quotas are the real ceiling on this tool.
 // Telling an operator the price BEFORE a 90-minute scan is far kinder than
 // letting them discover it 40 minutes in when the quota runs dry.
 
-/** Measured: ~900K Alchemy CU for a 2,000-wallet pass (docs/GO_NO_GO.md). */
+/** Measured: ~900K Alchemy CU for a 2,000-wallet pass. */
 export const CU_PER_EVM_WALLET = 450;
 /** Alchemy free tier, compute units per month. */
 export const ALCHEMY_FREE_CU = 30_000_000;

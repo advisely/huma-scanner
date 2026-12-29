@@ -1,17 +1,28 @@
 // Tests for scan-state checkpointing — the "resume from interruption" primitive.
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ProbedWallet, WalletInput } from './features.js';
 import {
+  appendFailed,
   appendProbed,
   beginState,
   clearState,
   fingerprintInput,
   loadState,
+  matchesInput,
   remainingWallets,
+  resumeState,
+  setAside,
   stateFilePath,
 } from './scan-state.js';
 
@@ -54,7 +65,10 @@ describe('fingerprintInput', () => {
 
   it('changes when a wallet is added or removed', () => {
     const a: WalletInput[] = [{ address: '0xa', chain: 'evm' }];
-    const b: WalletInput[] = [{ address: '0xa', chain: 'evm' }, { address: '0xb', chain: 'evm' }];
+    const b: WalletInput[] = [
+      { address: '0xa', chain: 'evm' },
+      { address: '0xb', chain: 'evm' },
+    ];
     expect(fingerprintInput(a)).not.toBe(fingerprintInput(b));
   });
 
@@ -74,6 +88,63 @@ describe('fingerprintInput', () => {
     const a: WalletInput[] = [{ address: 'abc', chain: 'evm' }];
     const b: WalletInput[] = [{ address: 'abc', chain: 'solana' }];
     expect(fingerprintInput(a)).not.toBe(fingerprintInput(b));
+  });
+});
+
+describe('network in the fingerprint and the key', () => {
+  const on = (network: 'base' | 'ethereum'): WalletInput => ({
+    address: '0xa',
+    chain: 'evm',
+    network,
+  });
+
+  it('changes the fingerprint when only the network changes', () => {
+    expect(fingerprintInput([on('base')])).not.toBe(fingerprintInput([on('ethereum')]));
+  });
+
+  it('treats a wallet without a network as Ethereum mainnet', () => {
+    expect(fingerprintInput([{ address: '0xa', chain: 'evm' }])).toBe(
+      fingerprintInput([on('ethereum')])
+    );
+  });
+
+  it('still has to probe an address on its second network', () => {
+    const done: ProbedWallet = { ...probed('0xa'), network: 'ethereum' };
+    expect(remainingWallets([on('ethereum'), on('base')], [done])).toEqual([on('base')]);
+  });
+});
+
+describe('matchesInput', () => {
+  const input: WalletInput[] = [
+    { address: '0xA', chain: 'evm', network: 'ethereum' },
+    { address: '0xb', chain: 'evm', network: 'ethereum' },
+  ];
+  // Written by 0.7.0: sha256 of "evm:0xa\nevm:0xb", first 16 hex digits.
+  const version1 = (network: 'ethereum' | 'base') => ({
+    header: {
+      kind: 'header' as const,
+      version: 1 as const,
+      input_fingerprint: '0a8467b2ba7b13da',
+      started_at: '',
+      total_wallets: 2,
+    },
+    probed: [{ ...probed('0xa'), network }],
+    failures: new Map(),
+  });
+
+  it('accepts a state written for the same wallets', () => {
+    const path = join(tmp, 's.ndjson');
+    beginState(path, fingerprintInput(input), 2);
+    expect(matchesInput(loadState(path)!, input)).toBe(true);
+    expect(matchesInput(loadState(path)!, input.slice(1))).toBe(false);
+  });
+
+  it('accepts a version 1 state whose entries are on the networks of the input', () => {
+    expect(matchesInput(version1('ethereum'), input)).toBe(true);
+  });
+
+  it('refuses a version 1 state probed on another network', () => {
+    expect(matchesInput(version1('base'), input)).toBe(false);
   });
 });
 
@@ -120,12 +191,44 @@ describe('state file lifecycle', () => {
     expect(() => clearState(path)).not.toThrow();
   });
 
+  it('loses only the torn line when the last write was cut off', () => {
+    const path = join(tmp, 's.ndjson');
+    beginState(path, 'fp', 3);
+    appendProbed(path, probed('0xa'));
+    appendFileSync(path, '{"kind":"wallet","data":{"addr');
+    expect(loadState(path)!.probed.map((p) => p.address)).toEqual(['0xa']);
+    resumeState(path);
+    appendProbed(path, probed('0xb'));
+    expect(loadState(path)!.probed.map((p) => p.address)).toEqual(['0xa', '0xb']);
+  });
+
+  it('skips a line that is JSON but not a probed wallet', () => {
+    const path = join(tmp, 's.ndjson');
+    beginState(path, 'fp', 3);
+    appendFileSync(path, 'null\n{"kind":"wallet"}\n{"kind":"wallet","data":{"address":"0xa"}}\n');
+    const broken = { ...probed('0xc'), probe: { ...probed('0xc').probe, recentOutboundTo: 'x' } };
+    appendProbed(path, broken as unknown as ProbedWallet);
+    appendProbed(path, probed('0xb'));
+    expect(loadState(path)!.probed.map((p) => p.address)).toEqual(['0xb']);
+  });
+
+  it('setAside keeps the content under another name, and does nothing without a file', () => {
+    const path = join(tmp, 'scan.scan-state.ndjson');
+    expect(setAside(path)).toBeNull();
+    writeFileSync(path, 'first');
+    const one = setAside(path)!;
+    writeFileSync(path, 'second');
+    const two = setAside(path)!;
+    expect(existsSync(path)).toBe(false);
+    expect(one).not.toBe(two);
+    // The suffix is what .gitignore protects.
+    expect(one).toMatch(/scan\.old-[^/]*\.scan-state\.ndjson$/);
+    expect([readFileSync(one, 'utf8'), readFileSync(two, 'utf8')]).toEqual(['first', 'second']);
+  });
+
   it('loadState throws on malformed header version', () => {
     const path = join(tmp, 'bad.ndjson');
-    require('node:fs').writeFileSync(
-      path,
-      `${JSON.stringify({ kind: 'header', version: 99 })}\n`
-    );
+    require('node:fs').writeFileSync(path, `${JSON.stringify({ kind: 'header', version: 99 })}\n`);
     expect(() => loadState(path)).toThrow(/version=99/);
   });
 
@@ -164,6 +267,21 @@ describe('remainingWallets', () => {
   it('returns empty when everything is already probed', () => {
     const input: WalletInput[] = [{ address: '0xa', chain: 'evm' }];
     expect(remainingWallets(input, [probed('0xa')])).toEqual([]);
+  });
+
+  it('puts wallets that failed before after the ones never tried, fewest failures first', () => {
+    const path = join(tmp, 's.ndjson');
+    const input = ['0xa', '0xb', '0xc', '0xd'].map((address) => ({
+      address,
+      chain: 'evm' as const,
+    }));
+    beginState(path, 'fp', 4);
+    for (const failed of [input[0]!, input[0]!, input[1]!]) appendFailed(path, failed);
+    appendProbed(path, probed('0xd'));
+    const state = loadState(path)!;
+    expect(state.probed).toHaveLength(1);
+    const order = remainingWallets(input, state.probed, state.failures).map((w) => w.address);
+    expect(order).toEqual(['0xc', '0xb', '0xa']);
   });
 
   it('matches case-insensitively for EVM', () => {

@@ -4,7 +4,7 @@
 # staked, or voted is airdrop-eligible by construction. Filtering those against
 # the sybil corpus yields "airdrop-active but NOT flagged" — the population a
 # customer actually hands us, and a far harder negative class than random
-# mainnet senders (see docs/EVAL_DATASET.md and GO_NO_GO K1).
+# mainnet senders (see docs/EVAL_DATASET.md).
 #
 # ⚠ VERIFY EVERY ADDRESS BEFORE THE FIRST RUN. These are widely-published
 # mainnet contracts, but an address that is wrong or has been migrated will

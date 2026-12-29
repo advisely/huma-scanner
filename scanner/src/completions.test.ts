@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { runCompletions } from './completions.js';
+import { DEFAULT_THRESHOLDS } from './score-and-sign.js';
 
 function captureStdout(fn: () => Promise<number>): Promise<{ exit: number; out: string }> {
   const chunks: string[] = [];
@@ -50,6 +51,20 @@ describe('runCompletions', () => {
     expect(out).toContain('__fish_seen_subcommand_from scan');
     // fish syntax: -l no-resume (without the leading --)
     expect(out).toContain('-l no-resume');
+  });
+
+  it.each(['zsh', 'fish'])('states the real default bands in the %s script', async (shell) => {
+    const { out } = await captureStdout(() => runCompletions([shell]));
+    expect(out).toContain(`(default ${DEFAULT_THRESHOLDS.high})`);
+    expect(out).toContain(`(default ${DEFAULT_THRESHOLDS.high}:${DEFAULT_THRESHOLDS.clean})`);
+  });
+
+  it.each([
+    ['bash', '--allow-partial'],
+    ['zsh', '--allow-partial'],
+    ['fish', '-l allow-partial'],
+  ])('offers --allow-partial in the %s script', async (shell, flag) => {
+    expect((await captureStdout(() => runCompletions([shell]))).out).toContain(flag);
   });
 
   it('exits 2 on unknown shell', async () => {

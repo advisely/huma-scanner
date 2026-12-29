@@ -2,7 +2,7 @@
 # run-nightly.sh — daily orchestrator: merge accumulated Postgres data → CSVs.
 #
 # Reads all active sybil_labels + exchange_labels from Postgres, applies the
-# per-source trust weights documented in docs/DATA_MINING.md, writes:
+# per-source trust weights, writes:
 #   scanner/data/sybil-corpus.csv
 #   scanner/data/exchanges.csv
 #
@@ -16,7 +16,7 @@ LOG_PREFIX="[$(date -Iseconds)] [merge]"
 echo "$LOG_PREFIX start"
 
 cd "$SCANNER_DIR"
-pnpm tsx tools/merge-corpus.ts
+pnpm merge-corpus
 
 echo "$LOG_PREFIX corpus written"
 

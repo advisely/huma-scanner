@@ -1,5 +1,9 @@
 # Test Cases — Concrete Specifications
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 These are the must-pass test cases for the most critical modules. Use them as starting points; Claude Code should expand.
 
 ## Scoring Engine (`packages/scoring`)

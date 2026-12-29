@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build the GO_NO_GO eval corpus (Track A, week 0). Reproducible by construction:
+// Build the first eval corpus. Reproducible by construction:
 // fixed seed, documented sources, manifest written alongside outputs.
 //
 //   1. Loads scanner/data/sybil-corpus.csv (full LayerZero mirror, ~21K)
@@ -14,7 +14,7 @@
 // Usage:
 //   pnpm tsx tools/build-eval-corpus.ts --neg-blocks=12
 //
-// Integrity notes (CLAUDE.md Working Principles): the seed is fixed and recorded.
+// Integrity notes: the seed is fixed and recorded.
 // Do not re-roll it for a "better" eval set — that is p-hacking.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

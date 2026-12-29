@@ -6,7 +6,15 @@
 // test for scan.ts at all, which is why it survived.
 
 import { describe, expect, it } from 'vitest';
-import { ArgError, type ArgSpec, SCAN_ARG_SPEC, parseArgs } from './args.js';
+import {
+  ArgError,
+  type ArgSpec,
+  SCAN_ARG_SPEC,
+  classifyFirstArg,
+  parseArgs,
+  readArgs,
+  suggest,
+} from './args.js';
 
 const SPEC: ArgSpec = {
   subcommand: 'scan',
@@ -162,7 +170,7 @@ describe('SCAN_ARG_SPEC', () => {
     expect(SCAN_ARG_SPEC.flags[f]).toBe('value');
   });
 
-  it.each(['explain', 'explanatory', 'quiet', 'no-resume', 'check', 'help', 'version'])(
+  it.each(['explain', 'explanatory', 'quiet', 'no-resume', 'keep-state', 'help', 'version'])(
     'declares --%s as boolean',
     (f) => {
       expect(SCAN_ARG_SPEC.flags[f]).toBe('boolean');
@@ -177,4 +185,105 @@ describe('SCAN_ARG_SPEC', () => {
     expect(r.positional).toEqual(['wallets.csv']);
     expect(r.flags).toEqual({ out: 'out/run1', explain: true, verbosity: 'quiet' });
   });
+});
+
+// ── classifyFirstArg ─────────────────────────────────────────────────────────
+//
+// The defect this covers was found by running the packed tarball as a customer
+// would: `huma flurb` did not say "unknown subcommand". It fell through to
+// scan, tried to read a file named "flurb", and printed a raw Node ENOENT stack
+// trace through the top-level catch — while README "Exit codes" documents exit
+// 2 for an unknown subcommand argument.
+describe('classifyFirstArg', () => {
+  const SUBS = ['init', 'scan', 'verify', 'diff', 'feedback', 'doctor', 'update', 'completions'];
+  const noFiles = () => false;
+  const allFiles = () => true;
+
+  it('recognises every known subcommand (happy path)', () => {
+    for (const name of SUBS) {
+      expect(classifyFirstArg(name, SUBS, noFiles)).toEqual({ kind: 'subcommand', name });
+    }
+  });
+
+  it('treats an existing file as a scan target — the `huma ./wallets.csv` shorthand', () => {
+    expect(classifyFirstArg('wallets.csv', SUBS, allFiles)).toEqual({ kind: 'path' });
+  });
+
+  it('rejects an unknown token and suggests the near match (non-happy path)', () => {
+    expect(classifyFirstArg('verfiy', SUBS, noFiles)).toEqual({
+      kind: 'unknown',
+      suggestion: 'verify',
+    });
+    expect(classifyFirstArg('doctr', SUBS, noFiles)).toEqual({
+      kind: 'unknown',
+      suggestion: 'doctor',
+    });
+  });
+
+  it('rejects an unrelated token without inventing a suggestion (non-happy path)', () => {
+    // An unrelated word must not be "corrected" to a random subcommand — a wrong
+    // suggestion is worse than none.
+    expect(classifyFirstArg('flurb', SUBS, noFiles)).toEqual({ kind: 'unknown' });
+  });
+
+  it('a real file wins over a near-miss subcommand name', () => {
+    // If a file literally named "verfiy" exists, scanning it is what the user
+    // asked for; the typo branch must not hijack it.
+    expect(classifyFirstArg('verfiy', SUBS, allFiles)).toEqual({ kind: 'path' });
+  });
+
+  it.each([
+    ['undefined (no args)', undefined],
+    ['a long flag', '--help'],
+    ['a short flag', '-v'],
+    ['the stdin sentinel', '-'],
+  ])('defers to existing scan handling for %s (edge)', (_label, arg) => {
+    expect(classifyFirstArg(arg, SUBS, noFiles)).toEqual({ kind: 'flag' });
+  });
+
+  it('treats an empty string as unknown rather than a path (edge)', () => {
+    expect(classifyFirstArg('', SUBS, noFiles)).toEqual({ kind: 'unknown' });
+  });
+
+  it('is case-sensitive — SCAN is not scan (edge)', () => {
+    const v = classifyFirstArg('SCAN', SUBS, noFiles);
+    expect(v.kind).toBe('unknown');
+  });
+});
+
+describe('suggest', () => {
+  it('returns the closest known name within the distance bound', () => {
+    expect(suggest('verfiy', ['verify', 'diff'])).toBe('verify');
+  });
+
+  it('returns undefined when nothing is close (non-happy path)', () => {
+    expect(suggest('zzzzzzzz', ['verify', 'diff'])).toBeUndefined();
+  });
+
+  it('returns undefined against an empty candidate list (edge)', () => {
+    expect(suggest('verify', [])).toBeUndefined();
+  });
+});
+
+describe('readArgs', () => {
+  it('gives the arguments, or null when they are not understood', () => {
+    expect(readArgs(['a.json', '--key', 'x='], { key: 'value' })).toEqual({
+      positional: ['a.json'],
+      flags: { key: 'x=' },
+    });
+    expect(readArgs(['--kye=x'], { key: 'value' })).toBeNull();
+  });
+
+  it.each([['--key', ''], ['--key='], ['--constructor=x'], ['--toString']])(
+    'refuses %s %s',
+    (...argv) => {
+      // An unset shell variable must not turn into "no flag given".
+      expect(
+        readArgs(
+          argv.filter((a) => a !== undefined),
+          { key: 'value' }
+        )
+      ).toBeNull();
+    }
+  );
 });

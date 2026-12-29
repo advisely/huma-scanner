@@ -7,6 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { utils as edUtils, getPublicKeyAsync } from '@noble/ed25519';
+import { readArgs } from './args.js';
 import { c, done, fail, header, icon, kv, note, section, step } from './ui.js';
 
 function genKeypair(): Promise<{ skB64: string; pkB64: string }> {
@@ -33,12 +34,25 @@ HELIUS_API_KEY=${opts.helius}
 HUMA_SIGNING_PRIVATE_KEY_B64=${opts.skB64}
 HUMA_PUBLIC_KEY_ID=${opts.pkId}
 
-# Companion: keep your public key handy for verifiers. Not loaded by the CLI.
+# Companion: keep your public key handy for verifiers. Only huma verify and huma diff read it.
 HUMA_PUBLIC_KEY_B64=${opts.pkB64}
 `;
 }
 
-export async function runInit(): Promise<number> {
+export async function runInit(args: string[]): Promise<number> {
+  const parsed = readArgs(args, { help: 'boolean' });
+  if (!parsed) return 2;
+  if (parsed.flags.help) {
+    process.stdout.write(
+      '\n  Usage: huma init\n\n  Asks for your API keys, creates a signing key and writes both to ./.env.\n\n'
+    );
+    return 0;
+  }
+  if (parsed.positional.length > 0) {
+    fail('huma init takes no arguments');
+    return 2;
+  }
+
   header('HUMA Init', 'first-run setup · creates ./.env');
 
   const envPath = join(process.cwd(), '.env');

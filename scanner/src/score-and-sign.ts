@@ -18,6 +18,7 @@ import type {
 } from '@huma-protocol/sdk';
 import { signAsync } from '@noble/ed25519';
 import type { FeatureScores, ProbedWallet } from './features.js';
+import { networkOf, normalizeAddress } from './providers.js';
 
 // Re-export SDK types under the scanner's old names so existing imports
 // (`import { ScoredWallet } from './score-and-sign.js'`) keep working.
@@ -27,8 +28,6 @@ export type SignedReport = SdkSignedReport;
 export { sdkVerifyReport as verifyReport };
 
 const WALLET_CLUSTER_BASE = 50;
-const ONCHAIN_HISTORY_MAX = 25;
-const TIME_BONUS_MAX = 10;
 
 /**
  * Scale the cluster contribution (0..WALLET_CLUSTER_BASE) onto the 0..100 score
@@ -38,7 +37,7 @@ const CLUSTER_SCALE = 100 / WALLET_CLUSTER_BASE;
 
 /**
  * ALGORITHM v0.3 — onchain_history and time_bonus no longer contribute to the
- * score. (GO_NO_GO K1 iteration 2, 2026-09-01.)
+ * score. (Second formula iteration, 2026-09-01.)
  *
  * Measured on the hard-negative eval (1,956 wallets, airdrop-eligible negatives),
  * decomposing the v0.2 score by component:
@@ -62,24 +61,23 @@ const CLUSTER_SCALE = 100 / WALLET_CLUSTER_BASE;
  */
 
 export interface ScoreThresholds {
-  /** Below this score (and not a contract) → recommend exclude. Default 30. */
+  /** Below this score (and not a contract) → recommend exclude. */
   high: number;
-  /** Below this score → recommend manual review; at or above → accept. Default 60. */
+  /** Below this score → recommend manual review; at or above → accept. */
   clean: number;
 }
 
 // v0.3 operating point, chosen from the measured threshold sweep on the
 // hard-negative corpus (see ALGORITHM v0.3). At high=60: FPR 9.51%, FNR 62.37%.
-// The next step up (T=70) reaches FPR 11.45%, which would trip the K2 kill
-// criterion (FPR > 10%), so 60 is the most sensitive cut the gates permit.
+// The next step up (T=70) reaches FPR 11.45%, over the 10% limit set
+// before the measurement, so 60 is the most sensitive cut allowed.
 export const DEFAULT_THRESHOLDS: ScoreThresholds = { high: 60, clean: 80 };
 
-function recommendation(
-  score: number,
-  addressType: ScoredWallet['address_type'],
-  th: ScoreThresholds
-): ScoredWallet['recommended_action'] {
-  if (addressType === 'contract') return 'exclude';
+// Contracts never reach here: scoreWallet returns early for them with
+// recommended_action 'exclude'. A second contract check in this function was
+// unreachable duplication — two places deciding one thing, with only one of
+// them tested, which is how a mutation of the dead copy survived silently.
+function recommendation(score: number, th: ScoreThresholds): ScoredWallet['recommended_action'] {
   if (score < th.high) return 'exclude';
   if (score < th.clean) return 'review';
   return 'accept';
@@ -94,13 +92,20 @@ export function scoreWallet(
   const ageSeconds = probed.probe.firstActivityTs ? now - probed.probe.firstActivityTs : 0;
   const ageDays = probed.probe.firstActivityTs ? Math.floor(ageSeconds / 86400) : null;
 
+  // A name is a pointer that can change after the scan, so say what was scored.
+  const { resolvedAddress } = probed.probe;
+  const resolved =
+    resolvedAddress === normalizeAddress(probed) ? {} : { resolved_address: resolvedAddress };
+
   // Contract addresses (exchanges, bridges, multisigs, ERC20s) are not humans.
-  // Recommend exclude in the report — the wedge buyer almost never wants contract
+  // Recommend exclude in the report — a token team almost never wants contract
   // addresses on an airdrop eligibility list anyway.
   if (probed.probe.addressType === 'contract') {
     return {
       address: probed.address,
       chain: probed.chain,
+      network: networkOf(probed),
+      ...resolved,
       label: probed.label ?? null,
       score: 0,
       confidence: 1.0,
@@ -135,20 +140,13 @@ export function scoreWallet(
     features.cluster_overlap_penalty;
   const walletClusterContribution = Math.max(0, WALLET_CLUSTER_BASE - penalties);
 
-  // onchain_history_contribution: coarse — credit tx volume + age, capped
-  const txComponent = Math.min(15, Math.round(Math.log2(probed.probe.txCount + 1) * 2));
+  // v0.3: the score is the cluster contribution alone, rescaled to 0..100.
+  // onchain_history and time_bonus were removed from the score (see ALGORITHM
+  // v0.3 above) and their computation is removed with them — it was retained
+  // behind `void` with a comment claiming it fed evidence and the age/tx
+  // fields. It did not: age_days and tx_count are read straight off the probe.
+  // ageYears survives because confidence still uses it.
   const ageYears = ageSeconds / (365.25 * 86400);
-  const ageComponent = Math.min(10, Math.round(Math.min(1, ageYears / 3) * 10));
-  const onchainHistoryContribution = Math.min(ONCHAIN_HISTORY_MAX, txComponent + ageComponent);
-
-  // time_bonus: longer-lived wallet = more bonus
-  const timeBonus = Math.min(TIME_BONUS_MAX, Math.round(Math.min(1, ageYears / 5) * 10));
-
-  // v0.3: cluster only, rescaled to 0..100. onchainHistoryContribution and
-  // timeBonus are still computed (they feed evidence and the age/tx fields) but
-  // are no longer summed into the score — see ALGORITHM v0.3 above.
-  void onchainHistoryContribution;
-  void timeBonus;
   const score = Math.max(0, Math.min(100, walletClusterContribution * CLUSTER_SCALE));
 
   // Confidence: bounded by # of evidence signals fired + presence of history
@@ -213,13 +211,15 @@ export function scoreWallet(
   return {
     address: probed.address,
     chain: probed.chain,
+    network: networkOf(probed),
+    ...resolved,
     label: probed.label ?? null,
     score: finalScore,
     confidence: Math.round(confidence * 100) / 100,
     age_days: ageDays,
     tx_count: probed.probe.txCount,
     address_type: probed.probe.addressType, // 'contract' is already handled by early return above
-    recommended_action: recommendation(finalScore, probed.probe.addressType, thresholds),
+    recommended_action: recommendation(finalScore, thresholds),
     allocation_usd: probed.allocation_usd,
     allocation_tokens: probed.allocation_tokens,
     signal_breakdown: breakdown,
@@ -243,10 +243,11 @@ export async function signReport(
   publicKeyId: string
 ): Promise<SignedReport> {
   const privateKey = b64decode(privateKeyB64);
-  const message = new TextEncoder().encode(canonicalize(report));
+  const payload = { ...report, signer_key_id: publicKeyId };
+  const message = new TextEncoder().encode(canonicalize(payload));
   const sig = await signAsync(message, privateKey);
   return {
-    ...report,
+    ...payload,
     public_key_id: publicKeyId,
     signature: `ed25519:${b64encode(sig)}`,
   };

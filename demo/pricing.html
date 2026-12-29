@@ -1,214 +1,33 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>HUMA Pricing</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HUMA pricing</title>
+<meta name="description" content="Prices per airdrop, not per month. The first three pilots are free.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg-0: #0A0A0B; --bg-1: #111114; --bg-2: #18181B; --bg-3: #1F1F23; --bg-4: #27272A;
-    --border: #27272A; --border-strong: #3F3F46;
-    --text-0: #FAFAFA; --text-1: #D4D4D8; --text-2: #A1A1AA; --text-3: #71717A;
-    --pulse: #0FA46E; --pulse-bright: #14C485; --pulse-glow: rgba(15, 164, 110, 0.15);
-    --amber: #F59E0B; --amber-soft: #FCD34D;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { background: var(--bg-0); color: var(--text-0); font-family: 'Inter', system-ui, sans-serif; line-height: 1.55; -webkit-font-smoothing: antialiased; }
-  code, .mono { font-family: 'JetBrains Mono', monospace; }
-  a { color: var(--pulse-bright); text-decoration: none; }
-  a:hover { color: var(--text-0); }
-
-  body::before { content: ''; position: fixed; top: -20%; right: -10%; width: 60vw; height: 60vw; background: radial-gradient(circle, var(--pulse-glow) 0%, transparent 60%); pointer-events: none; z-index: 0; }
-
-  .topbar { background: rgba(10,10,11,0.78); backdrop-filter: blur(16px); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 50; }
-  .topbar-inner { max-width: 1200px; margin: 0 auto; padding: 14px 32px; display: flex; justify-content: space-between; align-items: center; gap: 24px; }
-  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
-  .logo a { color: var(--text-0); display: flex; align-items: center; gap: 10px; }
-  .topbar-links { display: flex; gap: 20px; font-size: 14px; align-items: center; }
-  .topbar-links a { color: var(--text-2); }
-  .topbar-links a:hover { color: var(--text-0); }
-  .btn { background: var(--pulse); color: #04150C; font-weight: 600; padding: 10px 16px; border-radius: 8px; font-size: 14px; }
-  .btn:hover { background: var(--pulse-bright); color: #04150C; }
-
-  .container { max-width: 1100px; margin: 0 auto; padding: 56px 32px; position: relative; z-index: 1; }
-  h1 { font-size: 44px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; margin-bottom: 14px; }
-  h2 { font-size: 24px; font-weight: 600; margin: 56px 0 16px; letter-spacing: -0.02em; }
-  h3 { font-size: 17px; font-weight: 600; color: var(--text-0); margin: 28px 0 10px; letter-spacing: -0.015em; }
-  p { color: var(--text-2); font-size: 16px; max-width: 720px; margin-bottom: 14px; }
-  .lede { font-size: 18px; color: var(--text-1); margin-bottom: 32px; }
-  .eyebrow { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pulse); margin-bottom: 16px; padding: 4px 10px; background: var(--pulse-glow); border: 1px solid rgba(15, 164, 110, 0.3); border-radius: 999px; }
-
-  .price-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 24px; }
-  @media (max-width: 900px) { .price-grid { grid-template-columns: 1fr; } }
-  .price-card { background: var(--bg-1); border: 1px solid var(--border); border-radius: 14px; padding: 28px 26px; display: flex; flex-direction: column; gap: 16px; }
-  .price-card.featured { border-color: var(--pulse); box-shadow: 0 0 0 1px var(--pulse) inset; }
-  .price-tag { font-family: 'JetBrains Mono'; font-size: 11px; color: var(--pulse-bright); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; }
-  .price-name { font-size: 22px; font-weight: 700; color: var(--text-0); letter-spacing: -0.02em; }
-  .price-amount { font-family: 'JetBrains Mono'; font-size: 32px; font-weight: 600; color: var(--text-0); line-height: 1; }
-  .price-amount .unit { font-size: 14px; color: var(--text-3); font-weight: 400; }
-  .price-desc { font-size: 14px; color: var(--text-2); }
-  .price-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--text-2); }
-  .price-list li { padding-left: 22px; position: relative; }
-  .price-list li::before { content: '✓'; position: absolute; left: 0; color: var(--pulse-bright); font-weight: 600; }
-  .price-cta { margin-top: auto; }
-
-  .compare-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; background: var(--bg-1); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-  .compare-table th, .compare-table td { padding: 14px 18px; text-align: left; border-bottom: 1px solid var(--border); color: var(--text-2); }
-  .compare-table th { background: var(--bg-2); color: var(--text-3); font-family: 'JetBrains Mono'; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-  .compare-table tr:last-child td { border-bottom: none; }
-
-  .callout { background: rgba(245, 158, 11, 0.06); border: 1px dashed rgba(245, 158, 11, 0.35); border-radius: 10px; padding: 16px 20px; margin: 24px 0; font-size: 14px; color: var(--text-1); max-width: 780px; }
-  .callout strong { color: var(--amber-soft); }
-
-  footer { padding: 32px 0; text-align: center; color: var(--text-3); font-size: 13px; font-family: 'JetBrains Mono'; border-top: 1px solid var(--border); margin-top: 48px; }
-</style>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
-
-<header class="topbar">
-  <div class="topbar-inner">
-    <div class="logo">
-      <a href="index.html">
-        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-          <path d="M3 11 L7 11 L9 4 L13 18 L15 11 L19 11" stroke="#0FA46E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-        </svg>
-        <span>HUMA</span>
-      </a>
-    </div>
-    <div class="topbar-links">
-      <a href="docs.html">Docs</a>
-      <a href="security.html">Security</a>
-      <a href="mailto:yassine@boumiza.com" class="btn">Talk to founder</a>
-    </div>
-  </div>
-</header>
-
-<div class="container">
-  <span class="eyebrow">Pricing</span>
-  <h1>Per-event pricing for token launches.</h1>
-  <p class="lede">No monthly subscription you forget about. Pay for the moment that matters: the airdrop snapshot, the claim window, the post-mortem. The first three pilots are free in exchange for outcome labels.</p>
-
-  <div class="callout">
-    <strong>Phase 1 pricing is in active discovery.</strong> The numbers below are <strong>directional</strong> — calibrated against what comparable services (Trusta, Nansen Query, Bubblemaps) charge and what early pilot conversations have indicated. Final pricing will be set once 3 founding pilots close. <a href="mailto:yassine@boumiza.com">Get in touch</a> if a quote helps you plan.
-  </div>
-
-  <div class="price-grid" style="grid-template-columns: repeat(4, 1fr);">
-    <div class="price-card">
-      <div class="price-tag">Open source</div>
-      <div class="price-name">Self-host</div>
-      <div class="price-amount">$0</div>
-      <div class="price-desc">Run the CLI on your own machine. Free forever.</div>
-      <ul class="price-list">
-        <li>Full CLI feature set (v0.2.0)</li>
-        <li>Signed JSON + Markdown + HTML reports</li>
-        <li>LayerZero corpus seed (~21K addresses, community mirror)</li>
-        <li>Wallet-graph features + contract detection</li>
-        <li>EIP-7702 awareness</li>
-        <li>BUSL-1.1 license — internal production use allowed</li>
-      </ul>
-      <a href="docs.html#install" class="btn price-cta" style="text-align: center;">Install instructions</a>
-    </div>
-
-    <div class="price-card">
-      <div class="price-tag">Quick wedge</div>
-      <div class="price-name">Post-Drop Autopsy</div>
-      <div class="price-amount">$500–$2K<span class="unit">/report</span></div>
-      <div class="price-desc">Already had a drop? Send the wallet list — get a signed autopsy in 5 business days.</div>
-      <ul class="price-list">
-        <li>Up to 25K wallets (public or customer-provided list)</li>
-        <li>Top-cluster appendix with on-chain evidence</li>
-        <li>Estimated sybil exposure at risk (if allocation provided)</li>
-        <li>Signed PDF + JSON (publishable in your post-mortem)</li>
-        <li>Useful for press / community comms / next-drop calibration</li>
-      </ul>
-      <a href="mailto:yassine@boumiza.com?subject=Post-drop%20autopsy%20request" class="btn price-cta" style="text-align: center;">Request autopsy</a>
-    </div>
-
-    <div class="price-card featured">
-      <div class="price-tag">Recommended for Phase 1</div>
-      <div class="price-name">Airdrop Pilot</div>
-      <div class="price-amount">$1K–$5K<span class="unit">/event</span></div>
-      <div class="price-desc">One scan, one signed report, one written post-mortem. Bundled per drop.</div>
-      <ul class="price-list">
-        <li>Up to <strong>50K wallets</strong> included; larger cohorts custom-quoted</li>
-        <li>Pre-snapshot scan + flagged cluster appendix</li>
-        <li>Post-claim audit (30 days after drop)</li>
-        <li>Written post-mortem with <strong>estimated sybil exposure at risk</strong></li>
-        <li>Ed25519-signed report (publishable)</li>
-        <li>Async support over the event window</li>
-        <li><strong>FREE for the first three founding pilots</strong> in exchange for outcome labels</li>
-      </ul>
-      <a href="mailto:yassine@boumiza.com?subject=Founding%20pilot%20conversation" class="btn price-cta" style="text-align: center;">Talk to founder</a>
-    </div>
-
-    <div class="price-card">
-      <div class="price-tag">Phase 2 · coming</div>
-      <div class="price-name">Live Claim API</div>
-      <div class="price-amount">usage<span class="unit">-based</span></div>
-      <div class="price-desc">Per-call scoring at the edge during a live claim window. Ships Q3 2026.</div>
-      <ul class="price-list">
-        <li>Sub-50ms p50 latency (Cloudflare Workers)</li>
-        <li>Signed responses, offline-verifiable</li>
-        <li>Score caching with 1-hour TTL</li>
-        <li>Webhook for score-change events</li>
-        <li>SLA-backed at Team tier</li>
-        <li><strong>Asymmetric service quality</strong> for feedback-sending integrations (see below)</li>
-      </ul>
-      <a href="mailto:yassine@boumiza.com?subject=Live%20API%20waitlist" class="btn price-cta" style="text-align: center;">Join waitlist</a>
-    </div>
-  </div>
-
-  <h2>Asymmetric service quality (the moat mechanic)</h2>
-  <p>Once the Live API ships in Phase 2, integrations that send post-event outcomes via <code>/v1/feedback</code> get materially better service. This is HUMA's outcomes-flywheel monetization model — your data grows our corpus, your service quality grows in lockstep.</p>
-
-  <table class="compare-table">
-    <thead>
-      <tr>
-        <th>You do this</th>
-        <th>You get this</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>Use the API, never send <code>/v1/feedback</code></td>
-        <td>Best-effort: default cache TTL, default thresholds, no per-integration tuning</td>
-      </tr>
-      <tr>
-        <td>Send <code>/v1/feedback</code> regularly</td>
-        <td>Fresh recomputes on demand · longer cache TTL · lower-latency edge routing · per-integration threshold tuning · early access to new signal types</td>
-      </tr>
-      <tr>
-        <td>Send <strong>verified</strong> outcomes (with operator attestation)</td>
-        <td>All of the above + <strong>free Pro tier for 12 months</strong> as a founding partner (renewable on continued participation)</td>
-      </tr>
-    </tbody>
-  </table>
-
-  <p style="margin-top: 24px;">This is not mandatory feedback — that kills cold-start adoption. It's tier-based quality. Apps get in cheaply, then materially better service if they participate in the corpus growth.</p>
-
-  <h2>FAQ</h2>
-
-  <h3>Why per-event instead of monthly subscription?</h3>
-  <p>Airdrops are bursty events, not ongoing operations. Token foundations don't want to pay $500/mo for a tool they only need once. We charge for the moment the dollar amount moves.</p>
-
-  <h3>How much does a typical pilot save?</h3>
-  <p>Recent public post-mortems show 50%+ of airdrop allocation leaks to sybils in poorly-defended drops. If your drop is worth $5M and we flag $2M of <strong>estimated sybil exposure at risk</strong> that you exclude after manual review, the math speaks for itself. The number we report is exposure-at-risk — not guaranteed savings — because the final decision (exclude / review / accept) is always the operator's. We charge in the <strong>0.05–0.25% range</strong> of the value at stake, depending on cohort size.</p>
-
-  <h3>What happens after the first three free pilots?</h3>
-  <p>Pricing for pilots 4+ is set based on what the first three taught us — about the right cohort sizes, the right depth of post-mortem, and what operators actually use vs. ignore. The $1K–$5K range above is the current planning anchor.</p>
-
-  <h3>Do I have to use the CLI, or is there an API?</h3>
-  <p>Today: CLI only. The HTTP API ships in Phase 2 (Q3 2026). Pilot customers right now run <code>huma scan</code> against their CSV directly. It's a 30-second integration — most pilots run the scan on a laptop, not in CI.</p>
-
-  <h3>Is the code really open-source?</h3>
-  <p>Yes — under <a href="https://github.com/huma-protocol/scanner/blob/main/LICENSE">BUSL-1.1</a>. You can audit it, fork it, run it internally in production. The only restriction is offering it as a competing hosted service. After 4 years it converts to Apache 2.0.</p>
+<header><nav class="wrap" aria-label="Main">
+<a class="logo" href="index.html"><img src="favicon.svg" width="26" height="26" alt="">HUMA</a><a href="pricing.html" aria-current=page>Pricing</a><a href="security.html">Security</a><a href="https://github.com/advisely/huma-scanner#readme">Docs</a><a href="mailto:yassine@boumiza.com">Contact</a>
+</nav></header>
+<main class="wrap">
+<section class="top"><h1>Pay per airdrop, not per month.</h1>
+<p>The scanner is free to run on your own lists. The prices for our work are a guide while we run the first pilots.</p></section>
+<div class="cards" style="margin-top:40px">
+<div class="card"><h3>Run it yourself</h3><p class="price">$0</p><ul><li>The full command-line scanner</li><li>A signed JSON report, and the results as HTML, Markdown and CSV</li><li>Use on your own lists, in production too</li></ul></div>
+<div class="card"><h3>Airdrop pilot</h3><p class="price">$1K–$5K per airdrop</p><ul><li>Up to 50,000 wallets. Larger lists on request</li><li>Scan before the snapshot, with the groups we found</li><li>A second look 30 days after the airdrop</li><li>A written summary</li><li>Support by message during the airdrop</li><li><strong>Free for the first three</strong>, in exchange for your results</li></ul></div>
+<div class="card"><h3>After an airdrop</h3><p class="price">$500–$2K per report</p><ul><li>Up to 25,000 wallets, done in 5 business days</li><li>The largest groups, with on-chain evidence</li><li>A signed report that you can publish</li></ul></div>
 </div>
-
-<footer>HUMA Protocol · v0.2.0 · pricing in discovery</footer>
-
+<div class="actions"><a class="button main" href="mailto:yassine@boumiza.com?subject=Pilot">Talk about a pilot</a></div>
+<h2>Is there an API?</h2>
+<p>Not yet. Today there is the scanner, which runs on your machine. A hosted service comes when pilot customers need one.</p>
+<h2>Do you guarantee savings?</h2>
+<p>No. If your list has amounts, the report adds up how much would go to the wallets it flags. You decide what happens to them, and the scanner misses about 3 in 5 known sybils at the default limit.</p>
+<h2>Can I read and change the code?</h2>
+<p>Yes. You may not offer it to others as a hosted or commercial scoring service. On 2030-01-01 the license becomes Apache 2.0.</p>
+</main>
+<footer><p class="wrap">HUMA Protocol. The scanner is source-available under the <a href="https://github.com/advisely/huma-scanner/blob/main/scanner/LICENSE">Business Source License 1.1</a>.</p></footer>
 </body>
 </html>

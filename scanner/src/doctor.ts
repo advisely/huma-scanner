@@ -7,13 +7,15 @@
 //   0 = all checks pass (or only warnings)
 //   1 = at least one check failed (probably can't scan)
 
-import { constants, accessSync, existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { constants, accessSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readArgs } from './args.js';
 import { loadCorpus } from './corpus.js';
 import { loadExchanges } from './exchanges.js';
 import { loadFeedback } from './feedback.js';
 import { checkEvmNetworks } from './providers.js';
-import { c, done, header, icon, kv, section, step } from './ui.js';
+import { c, done, fail, header, icon, kv, section, step } from './ui.js';
 
 type CheckStatus = 'ok' | 'warn' | 'fail';
 
@@ -93,6 +95,14 @@ function checkOutDirWritable(): CheckResult {
   }
 }
 
+function attempt(check: () => CheckResult): CheckResult {
+  try {
+    return check();
+  } catch (err) {
+    return { status: 'fail', message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 function checkCorpus(): CheckResult {
   const corpus = loadCorpus();
   if (corpus.size === 0) {
@@ -145,10 +155,69 @@ function checkFeedbackLog(): CheckResult {
   };
 }
 
+/**
+ * The required Node version is READ FROM `engines.node`, never hardcoded here.
+ *
+ * It used to be a literal `major < 20`. When the floor moved to >=22.23.2 (Node
+ * 20 reached EOL on 2026-04-30 and stopped receiving security fixes) that
+ * literal silently kept telling operators on Node 20 that their runtime was
+ * fine. A support tool that disagrees with the manifest is worse than no
+ * check. The same reasoning as scan.ts reading its
+ * version from package.json rather than restating it.
+ */
+function requiredNodeRange(): string | null {
+  try {
+    const here = dirname(fileURLToPath(import.meta.url));
+    // dist/src/doctor.js -> package root is two levels up; src/doctor.ts in a
+    // source checkout is likewise two levels below the manifest.
+    for (const candidate of [join(here, '..', '..'), join(here, '..')]) {
+      const manifest = join(candidate, 'package.json');
+      if (!existsSync(manifest)) continue;
+      const pkg = JSON.parse(readFileSync(manifest, 'utf8')) as {
+        engines?: { node?: string };
+      };
+      if (pkg.engines?.node) return pkg.engines.node;
+    }
+  } catch {
+    // fall through — an unreadable manifest must not fail the whole doctor run
+  }
+  return null;
+}
+
+/**
+ * Does `current` satisfy a `>=x.y.z` style floor?
+ *
+ * Deliberately a tiny hand-rolled comparison rather than a semver dependency:
+ * `engines.node` in this repo is always a simple `>=` floor, and the SDK's
+ * near-zero dependency surface is a feature worth protecting for the sake of
+ * one comparison. Exported so it can be tested without spawning a CLI.
+ */
+export function satisfiesNodeFloor(current: string, range: string): boolean {
+  const parse = (s: string): number[] => {
+    const nums = s
+      .replace(/^[^0-9]*/, '')
+      .split('.')
+      .map((p) => Number.parseInt(p, 10));
+    return [nums[0] ?? 0, nums[1] ?? 0, nums[2] ?? 0].map((n) => (Number.isNaN(n) ? 0 : n));
+  };
+  const [curMajor, curMinor, curPatch] = parse(current) as [number, number, number];
+  const [reqMajor, reqMinor, reqPatch] = parse(range) as [number, number, number];
+
+  if (curMajor !== reqMajor) return curMajor > reqMajor;
+  if (curMinor !== reqMinor) return curMinor > reqMinor;
+  return curPatch >= reqPatch;
+}
+
 function checkNodeVersion(): CheckResult {
   const v = process.versions.node;
-  const major = Number.parseInt(v.split('.')[0]!, 10);
-  if (major < 20) return { status: 'fail', message: `${v} — requires >=20` };
+  const range = requiredNodeRange();
+  if (!range) {
+    // Report the uncertainty rather than inventing a floor to compare against.
+    return { status: 'warn', message: `${v} — could not read engines.node to verify` };
+  }
+  if (!satisfiesNodeFloor(v, range)) {
+    return { status: 'fail', message: `${v} — requires ${range}` };
+  }
   return { status: 'ok', message: `${v}` };
 }
 
@@ -163,7 +232,20 @@ function checkDiskSpace(): CheckResult {
   }
 }
 
-export async function runDoctor(_args: string[]): Promise<number> {
+export async function runDoctor(args: string[]): Promise<number> {
+  const parsed = readArgs(args, { help: 'boolean' });
+  if (!parsed) return 2;
+  if (parsed.flags.help) {
+    process.stdout.write(
+      '\n  Usage: huma doctor\n\n  Checks Node, your keys, the networks, the sybil list and ./out.\n\n'
+    );
+    return 0;
+  }
+  if (parsed.positional.length > 0) {
+    fail('huma doctor takes no arguments');
+    return 2;
+  }
+
   header('HUMA Doctor', 'env health check — paste this into support issues');
 
   // Aggregate status as we go
@@ -236,13 +318,13 @@ export async function runDoctor(_args: string[]): Promise<number> {
 
   // ── Data files ──
   section('Data files');
-  const corpus = checkCorpus();
+  const corpus = attempt(checkCorpus);
   kv('labeled-sybil corpus', corpus.message, corpus.status);
   trackResult(corpus);
   const exchanges = checkExchanges();
   kv('exchange allowlist', exchanges.message, exchanges.status);
   trackResult(exchanges);
-  const feedback = checkFeedbackLog();
+  const feedback = attempt(checkFeedbackLog);
   kv('feedback log', feedback.message, feedback.status);
   trackResult(feedback);
 

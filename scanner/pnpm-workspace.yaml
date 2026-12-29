@@ -10,3 +10,9 @@ packages:
 allowBuilds:
   '@biomejs/biome': true
   esbuild: true
+
+# Security floor for a transitive DEV dependency (Stryker's; nothing here reaches a
+# customer install). The parent still pins a version with an advisory. Remove it
+# once the parent's own range excludes that version: `pnpm why qs` shows the parent.
+overrides:
+  qs: '^6.16.1'

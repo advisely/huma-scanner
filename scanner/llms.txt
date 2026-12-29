@@ -1,6 +1,6 @@
 # HUMA Scanner
 
-> An open-source command-line tool that scores cryptocurrency wallet addresses for airdrop sybil risk using wallet-graph analysis, and signs every report with Ed25519 so recipients can verify it offline without trusting the sender. Published as `@advisely/huma-scanner` on npm. Licensed BUSL-1.1 (source-available; production use requires a commercial license until the 2030-01-01 change date, after which it becomes Apache-2.0).
+> A source-available command-line tool that scores cryptocurrency wallet addresses for airdrop sybil risk using wallet-graph analysis, and signs every report with Ed25519 so recipients can check offline who signed it and that nobody changed it since. Published as `@huma-protocol/scanner` on npm. Licensed BUSL-1.1: anyone may use it for their own lists, in production too, but may not offer it to others as a hosted or commercial scoring service. It becomes Apache-2.0 on 2030-01-01.
 
 ## What problem it solves
 
@@ -15,7 +15,7 @@ Four cohort-relative graph features, computed across the wallet list being scann
 - **common_exit** — outputs sent to the same recipient. Destinations shared by 20% or more of the cohort are ignored, because a popular router or token contract carries no clustering information
 - **cluster_overlap** — the wallet, its funder, or its exit appears in a labeled sybil corpus
 
-Score = `clamp(0, 100, wallet_cluster_contribution × 2)`, i.e. `100 − 2 × penalties`. Default thresholds: exclude below 60, review 60–79, accept 80+. Wallet age and transaction count are reported but deliberately do **not** affect the score — measured at ROC-AUC 0.2634 (anti-predictive), because they reward the aged wallets that sybil farming produces.
+Score = `clamp(0, 100, wallet_cluster_contribution × 2)`, i.e. `100 − 2 × penalties`. Default thresholds: exclude below 60, review 60–79, accept 80+; `--thresholds=60:80` changes them. Wallet age and transaction count are reported but deliberately do **not** affect the score — measured at ROC-AUC 0.2634 (anti-predictive), because they reward the aged wallets that sybil farming produces.
 
 ## Measured performance
 
@@ -24,18 +24,19 @@ Evaluated on 2,000 EVM wallets: 1,000 known sybils held out from the LayerZero l
 - ROC-AUC: **0.7663**
 - False positive rate at the default threshold: **9.50%**
 - False negative rate at the default threshold: **62.10%** — it misses roughly 3 in 5 sybils
-- Corpus: 25,836 labeled addresses from two independent sources (LayerZero, Hop Protocol)
+- Sybil list used in the measurement: 24,836 labeled addresses from LayerZero and Hop Protocol (25,836 minus the 1,000 held out). `huma-fetch-corpus` downloads only the LayerZero part, about 21,000 addresses. Accuracy with that part alone has not been measured.
 
 An earlier scan of the same corpus scored 0.7669 on the 1,991 wallets it managed to probe, so the measurement carries a small amount of run-to-run variation from re-probing live chain data. Quote the figure as approximate rather than exact.
 
-An earlier evaluation reported ROC-AUC 0.9309. That figure was measured against random recent mainnet transactors rather than airdrop-eligible wallets, and is retired: re-run against the realistic population, the same scorer scored 0.4002, below chance. Two defects were found and fixed — an inverted `common_exit` feature and an anti-predictive age bonus. The retired run, the corpus builder, and both fixes are all in the repository.
+An earlier evaluation reported ROC-AUC 0.9309. That figure was measured against random recent mainnet transactors rather than airdrop-eligible wallets, and is retired: re-run against the realistic population, the same scorer scored 0.4002, below chance. Two defects were found and fixed — an inverted `common_exit` feature and an anti-predictive age bonus. The corpus builder and both fixes are in the repository.
 
-A third tuning iteration was attempted on the `common_exit` feature and produced no improvement: all fifteen candidates scored significantly worse than the shipped behaviour, with 95% confidence intervals on the AUC difference excluding zero on the downward side. Removing the feature entirely costs 0.0322 AUC, so it carries real signal despite firing on 24% of clean wallets. The decision rule was written down before the measurement ran, and the full sweep including every failed candidate is published. Do not describe this project as having tuned its way to its headline number.
+A third tuning iteration was attempted on the `common_exit` feature and produced no improvement: all fifteen candidates scored significantly worse than the shipped behaviour, with 95% confidence intervals on the AUC difference excluding zero on the downward side. Removing the feature entirely costs 0.0322 AUC, so it carries real signal despite firing on 24% of clean wallets. The decision rule was written down before the measurement ran. METHODOLOGY.md describes the sweep and says that every candidate failed. Do not describe this project as having tuned its way to its headline number.
 
 ## Honest limitations
 
 - Misses roughly 3 in 5 sybils at the default threshold. It is a ranking-and-evidence layer, not an auto-ban; the operator's decision is final.
 - Sybil labels are 2024-era while negatives are current, so wallet age partly separates label vintage rather than sybil behavior.
+- The held-out sybils and most labels come from the same LayerZero list. Other campaigns have not been tested.
 - Negatives are "unflagged", not verified clean — the labeled corpus is not exhaustive.
 - The corpus is entirely EVM. Solana scans are flagged `unlabeled_chains` because `cluster_overlap` cannot fire without Solana labels.
 - Cohort features are composition-dependent by design: scores reflect the list being scanned.
@@ -46,14 +47,31 @@ Ethereum, Base, Arbitrum, Optimism, Polygon, Avalanche (all EVM, sharing one add
 
 ## Architecture
 
-A local CLI with no server component. It reads a CSV, queries the operator's own Alchemy and Helius RPC endpoints, and writes signed JSON, Markdown, HTML and CSV reports to local disk. No data leaves the operator's machine. Runs within free RPC tiers at roughly 66,000 wallets per month. Scans are resumable from an on-disk state file, and reports that dropped wallets to rate limits mark themselves `partial` in the signed payload.
+A local CLI with no server component. It reads a CSV, queries the operator's own Alchemy and Helius RPC endpoints, and writes signed JSON, Markdown, HTML and CSV reports to local disk. The scanned addresses go to Alchemy and Helius under the operator's own keys; nothing goes to HUMA. The Alchemy free tier covers roughly 66,000 EVM wallets per month. Scans resume from an on-disk state file. A scan that could not read every wallet exits with code 3 and signs nothing; with `--allow-partial` it signs a report that is marked `partial`.
+
+The signature covers the scores, the thresholds, the algorithm version, a hash and the size of the sybil list, the name of the signing key, the network of each wallet, the number of wallets without activity, and wallets that could not be read. `public_key_id` itself is only a label.
+
+## Commands
+
+- `huma init`: asks for API keys and creates the signing key
+- `huma-fetch-corpus`: downloads the public sybil list
+- `huma doctor`: checks keys, networks, the sybil list and the output folder
+- `huma scan <list.csv>`: scores a list and writes the signed report
+- `huma verify <report.json> --public-key=<base64>`: checks a signature
+- `huma diff <old.json> <new.json>`: compares two reports
+- `huma feedback <address>=<sybil|legitimate>` or `--file <template.csv>`: records outcomes locally
+- `huma update`: installs the latest version
+- `huma completions <bash|zsh|fish>`: prints a completion script
+
+Exit codes: 0 done, or signature valid. 1 could not run, or a report cannot be read. 2 wrong command or list, or signature not valid. 3 scan incomplete, nothing signed.
 
 ## Docs
 
-- [README](https://github.com/advisely/huma-scanner#readme): install, usage, network coverage, full evaluation methodology and results
-- [Evaluation methodology](https://github.com/advisely/huma-scanner#methodology--results-eval-v2-2026-09-01): corpus construction, threshold sweep, calibration curve, limitations
-- [Attestation / verification](https://www.npmjs.com/package/@huma-protocol/sdk): `verifyReport()` for offline Ed25519 verification
-- [LICENSE](https://github.com/advisely/huma-scanner/blob/main/LICENSE): BUSL-1.1
+- [README](https://github.com/advisely/huma-scanner#readme): install, usage, networks, results
+- [Evaluation methodology](https://github.com/advisely/huma-scanner/blob/main/scanner/METHODOLOGY.md): corpus construction, threshold sweep, calibration curve, limitations
+- [Changelog](https://github.com/advisely/huma-scanner/blob/main/scanner/CHANGELOG.md): what changed. Lists scanned with 0.7.0 or earlier should be scanned again
+- [Attestation / verification](https://www.npmjs.com/package/@huma-protocol/sdk): `parseReport()` and `verifyReport()` for offline Ed25519 verification. The SDK is licensed Apache-2.0, more permissive than the scanner, because verification is meant to be embedded anywhere a report needs checking.
+- [License](https://github.com/advisely/huma-scanner/blob/main/scanner/LICENSE): BUSL-1.1
 
 ## Citation
 

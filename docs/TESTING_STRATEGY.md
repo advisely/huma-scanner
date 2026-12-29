@@ -1,5 +1,9 @@
 # Testing Strategy
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 Tests are not optional. They are the only thing standing between solo-founder shipping speed and solo-founder regression hell.
 
 ## Principles
@@ -139,7 +143,7 @@ jobs:
       - uses: pnpm/action-setup@v3
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck

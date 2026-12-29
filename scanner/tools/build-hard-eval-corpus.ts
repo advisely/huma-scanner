@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build the HARD eval corpus (GO_NO_GO K1 re-test, 2026-08-31).
+// Build the HARD eval corpus (re-test, 2026-08-31).
 //
 // WHY THIS EXISTS
 // ---------------
@@ -22,8 +22,7 @@
 // This builder changes exactly ONE variable — the negative class — so the two
 // runs are directly comparable. Positives are the SAME 1,000 holdout wallets
 // under the SAME seed. If AUC holds up here, H1 is real. If it collapses
-// toward 0.65, K1 should fire, and that is the honest answer (CLAUDE.md
-// Working Principle #1: report measurements as they are).
+// toward 0.65, the scorer is not good enough, and that is what gets reported.
 //
 // LABEL NOISE — read before interpreting
 // --------------------------------------
@@ -45,8 +44,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-// Reuse the v1 primitives verbatim so positives are bit-identical (CLAUDE.md:
-// prefer the existing script over a new one).
+// Reuse the v1 primitives verbatim so positives are bit-identical.
 import { loadCorpus, rng, shuffle } from './build-eval-corpus.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -305,7 +303,7 @@ async function main() {
   const manifest = {
     created_at: new Date().toISOString(),
     purpose:
-      'GO_NO_GO K1 re-test with airdrop-eligible negatives. Only the negative class differs from eval v1; positives and seed are identical, so AUC is directly comparable.',
+      'Re-test with airdrop-eligible negatives. Only the negative class differs from eval v1; positives and seed are identical, so AUC is directly comparable.',
     seed: SEED,
     source_corpus: { path: 'scanner/data/sybil-corpus.csv', total: corpus.length },
     positives: {

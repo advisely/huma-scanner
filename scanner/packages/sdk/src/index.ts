@@ -2,7 +2,7 @@
 // Anything not re-exported here is internal and not subject to semver.
 
 export { canonicalize } from './canonicalize.js';
-export { verifyReport, VerifyError, type VerifyOptions } from './verify.js';
+export { parseReport, verifyReport, VerifyError, type VerifyOptions } from './verify.js';
 export type {
   AddressType,
   Chain,

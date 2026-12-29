@@ -1,11 +1,21 @@
 // Tests for update.ts pure functions.
 // Runtime fetch/spawn are integration concerns, not unit-tested here.
 
+import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { detectInstallMethod, isNewer, readSelfVersion, runUpdate } from './update.js';
+
+vi.mock('node:child_process', () => ({
+  spawn: vi.fn(() => ({
+    on(event: string, listener: (code: number | null) => void) {
+      if (event === 'exit') listener(exitCode);
+    },
+  })),
+}));
+let exitCode: number | null = 0;
 
 describe('isNewer', () => {
   it('returns true when latest is higher', () => {
@@ -138,6 +148,7 @@ describe('runUpdate (orchestration with mocked fetch)', () => {
     process.env.HUMA_UPDATE_SOURCE = 'http://test.local/pkg.json';
     const code = await runUpdate({ packageRoot: nm, currentVersion: '0.1.0' });
     expect(code).toBe(0);
+    // biome-ignore lint/performance/noDelete: process.env needs delete — assigning undefined stores the literal string "undefined", so the variable would still be set.
     delete process.env.HUMA_UPDATE_SOURCE;
   });
 
@@ -157,6 +168,7 @@ describe('runUpdate (orchestration with mocked fetch)', () => {
       checkOnly: true,
     });
     expect(code).toBe(0);
+    // biome-ignore lint/performance/noDelete: process.env needs delete — assigning undefined stores the literal string "undefined", so the variable would still be set.
     delete process.env.HUMA_UPDATE_SOURCE;
   });
 
@@ -170,6 +182,7 @@ describe('runUpdate (orchestration with mocked fetch)', () => {
     process.env.HUMA_UPDATE_SOURCE = 'http://test.local/pkg.json';
     const code = await runUpdate({ packageRoot: nm, currentVersion: '0.1.0' });
     expect(code).toBe(1);
+    // biome-ignore lint/performance/noDelete: process.env needs delete — assigning undefined stores the literal string "undefined", so the variable would still be set.
     delete process.env.HUMA_UPDATE_SOURCE;
   });
 
@@ -185,6 +198,51 @@ describe('runUpdate (orchestration with mocked fetch)', () => {
     process.env.HUMA_UPDATE_SOURCE = 'http://test.local/pkg.json';
     const code = await runUpdate({ packageRoot: nm, currentVersion: '0.1.0' });
     expect(code).toBe(1);
+    // biome-ignore lint/performance/noDelete: process.env needs delete — assigning undefined stores the literal string "undefined", so the variable would still be set.
     delete process.env.HUMA_UPDATE_SOURCE;
+  });
+
+  it('asks the npm registry, and installs exactly the version it names', async () => {
+    const root = join(dir, 'node_modules', '@huma-protocol', 'scanner');
+    mkdirSync(root, { recursive: true });
+    const fetchSpy = vi
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ version: '0.2.0' }), { status: 200 }));
+    const print = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const code = await runUpdate({ packageRoot: root, currentVersion: '0.1.0', checkOnly: true });
+    const out = print.mock.calls.flat().join('\n');
+    print.mockRestore();
+    expect(code).toBe(0);
+    expect(fetchSpy.mock.calls[0]![0]).toBe(
+      'https://registry.npmjs.org/@huma-protocol/scanner/latest'
+    );
+    expect(out).toContain('npm install -g @huma-protocol/scanner@0.2.0');
+  });
+
+  it.each(['9.9.9 --registry=http://evil.test', 'file:../evil', 'latest', '9.9', '9.9.9\n'])(
+    'refuses the version %j before it reaches a command',
+    async (version) => {
+      const root = join(dir, 'node_modules', '@huma-protocol', 'scanner');
+      mkdirSync(root, { recursive: true });
+      vi.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({ version })));
+      const check = { packageRoot: root, currentVersion: '0.1.0', checkOnly: true };
+      expect(await runUpdate(check)).toBe(1);
+    }
+  );
+
+  it.each([
+    [0, 0],
+    [7, 7],
+    [null, 1], // stopped by a signal
+  ])('runs that one command, and passes on its exit code %s', async (code, expected) => {
+    const root = join(dir, 'node_modules', '@huma-protocol', 'scanner');
+    mkdirSync(root, { recursive: true });
+    vi.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({ version: '0.2.0' })));
+    exitCode = code;
+    expect(await runUpdate({ packageRoot: root, currentVersion: '0.1.0' })).toBe(expected);
+    expect(vi.mocked(spawn).mock.lastCall?.slice(0, 2)).toEqual([
+      'npm',
+      ['install', '-g', '@huma-protocol/scanner@0.2.0'],
+    ]);
   });
 });

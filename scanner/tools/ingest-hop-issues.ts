@@ -166,9 +166,7 @@ async function main() {
   // An incremental run (--since) legitimately returns 0, so only guard the full run.
   if (issues.length === 0 && !flags.since) {
     console.error(
-      `[hop-issues] ABORT: label "${LABEL_FILTER}" matched no issues in ${REPO}.\n` +
-        '  That is a broken filter, not an empty upstream. Check the repo labels:\n' +
-        `  gh api repos/${REPO}/labels --jq '.[].name'`
+      `[hop-issues] ABORT: label "${LABEL_FILTER}" matched no issues in ${REPO}.\n  That is a broken filter, not an empty upstream. Check the repo labels:\n  gh api repos/${REPO}/labels --jq '.[].name'`
     );
     process.exit(1);
   }

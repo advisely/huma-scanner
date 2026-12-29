@@ -13,7 +13,7 @@
 // It does not reimplement scoring. It calls the shipped `computeFeatures` and
 // `scoreWallet`, varying only the exported `CommonExitTuning`. Measuring a copy
 // of the scorer rather than the scorer is the error class that produced the
-// retired 0.9309 figure — see CLAUDE.md lesson #7.
+// retired 0.9309 figure.
 //
 // USAGE (from a directory holding data/sybil-corpus.csv and data/exchanges.csv)
 //   tsx tools/sweep-common-exit.ts --state=out/eval-hard-v4.scan-state.ndjson
@@ -29,6 +29,7 @@ import {
   type ProbedWallet,
   computeFeatures,
 } from '../src/features.js';
+import { walletKey } from '../src/providers.js';
 import { scoreWallet } from '../src/score-and-sign.js';
 import { rocAuc } from './compute-eval-metrics.js';
 
@@ -82,8 +83,8 @@ function rng(seed: number): () => number {
  *
  * This exists because the sweep selects a winner from ~16 candidates on the same
  * corpus it reports on. Without an interval, picking the top row is indis-
- * tinguishable from picking the luckiest one — and GO_NO_GO caps formula
- * iterations precisely to stop that.
+ * tinguishable from picking the luckiest one — and the number of formula
+ * iterations is capped precisely to stop that.
  */
 export function bootstrapDeltaCi(
   baseline: { sybilScores: number[]; labels: boolean[] },
@@ -125,7 +126,7 @@ export function bootstrapDeltaCi(
  *
  * Aborts on an empty result: a state file that parses to zero wallets means the
  * scan never ran or the path is wrong, and a silent zero here would sweep an
- * empty cohort and report a confident NaN. CLAUDE.md lesson #2.
+ * empty cohort and report a confident NaN.
  */
 export function loadProbedFromState(path: string): ProbedWallet[] {
   const out: ProbedWallet[] = [];
@@ -189,7 +190,7 @@ export function evaluate(
 ): SweepResult {
   const features = computeFeatures(probed, corpus, exchanges, candidate.tuning);
   const rows = probed.map((w) => {
-    const f = features.get(w.address)!;
+    const f = features.get(walletKey(w))!;
     return {
       score: scoreWallet(w, f).score,
       isSybil: w.label === 'known_sybil',
@@ -314,7 +315,7 @@ function main() {
       '  Paired bootstrap, 500 replicates, seed 20260901. A candidate whose CI spans',
       `  zero is NOT a measured improvement: ${k + 1} candidates are compared on one corpus,`,
       '  so without the interval the top row is just the luckiest one.',
-      '  K2 kill criterion: FPR > 10% at the default cut. S1: AUC >= 0.75.',
+      '  Limits: FPR at most 10% at the default cut, AUC at least 0.75.',
       '',
     ].join('\n')
   );

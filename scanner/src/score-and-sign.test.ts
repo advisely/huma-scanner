@@ -1,4 +1,4 @@
-// Tests for signing and verification — the moat-wedge primitive.
+// Tests for signing and verification — what makes a report checkable.
 // A signed score that verifies on tampered data would be a critical bug.
 
 import { utils as edUtils, getPublicKeyAsync } from '@noble/ed25519';
@@ -281,7 +281,7 @@ describe('DEFAULT_THRESHOLDS', () => {
   // These two numbers define the published operating point. Pin them.
   it('is exactly high=60, clean=80', () => {
     // v0.3 operating point from the measured sweep: T=60 gives FPR 9.51%, and
-    // T=70 would reach 11.45% — tripping the K2 kill (FPR > 10%).
+    // T=70 would reach 11.45% — over the 10% FPR limit.
     expect(DEFAULT_THRESHOLDS).toEqual({ high: 60, clean: 80 });
   });
 });
@@ -554,6 +554,34 @@ describe('signal_breakdown', () => {
   });
 });
 
+describe('what the signature covers', () => {
+  it('includes the name of the key and the network of every wallet', async () => {
+    const { privateKeyB64, publicKeyB64 } = await makeKeypair();
+    const signed = await signReport(makeReport(), privateKeyB64, 'huma_pk_a');
+    expect(signed.signer_key_id).toBe('huma_pk_a');
+    const renamed = { ...signed, signer_key_id: 'huma_pk_b', public_key_id: 'huma_pk_b' };
+    expect(await verifyReport(renamed, publicKeyB64)).toBe(false);
+  });
+
+  it('states the address behind a name, and nothing for a plain address', () => {
+    const at = '0xABC'.toLowerCase();
+    const named = { ...probedWallet({ resolvedAddress: at }), address: 'name.eth' };
+    expect(scoreWallet(named, emptyFeatures()).resolved_address).toBe(at);
+    const contract = { ...named, probe: { ...named.probe, addressType: 'contract' as const } };
+    expect(scoreWallet(contract, emptyFeatures()).resolved_address).toBe(at);
+    const plain = { ...named, address: '0xABC' };
+    expect(scoreWallet(plain, emptyFeatures())).not.toHaveProperty('resolved_address');
+  });
+
+  it.each(['eoa', 'contract'] as const)(
+    'states the network of a wallet of type %s',
+    (addressType) => {
+      const probed = { ...probedWallet({ addressType }), network: 'base' as const };
+      expect(scoreWallet(probed, emptyFeatures()).network).toBe('base');
+    }
+  );
+});
+
 // ── File round-trip: the gap that let an unverifiable report ship ────────────
 //
 // Every existing signature test signed an in-memory object and verified the same
@@ -671,5 +699,109 @@ describe('signReport → JSON → parse → verifyReport (the path a customer ac
     const fromDisk = JSON.parse(JSON.stringify(signed));
     expect(fromDisk.wallets[0].allocation_usd).toBe(1234.5);
     expect(await verifyReport(fromDisk, publicKeyB64)).toBe(true);
+  });
+});
+
+// ── ALGORITHM v0.3 invariants ────────────────────────────────────────────────
+//
+// These exist because mutation testing (2026-09-01) showed every arithmetic
+// mutant on the old onchain_history / time_bonus computation surviving: the
+// values were computed, `void`-ed, and asserted by nothing. The computation is
+// now removed, and these tests pin the property that justified removing it, so
+// a future change that re-introduces age or tx_count into the score fails here
+// rather than in a customer's eligibility list.
+describe('ALGORITHM v0.3 — score depends on the cluster signal alone', () => {
+  it('score is unchanged by tx_count (onchain_history was removed in v0.3)', () => {
+    const f = emptyFeatures();
+    const quiet = scoreWallet(probedWallet({ txCount: 0 }), f).score;
+    const busy = scoreWallet(probedWallet({ txCount: 100_000 }), f).score;
+    expect(busy).toBe(quiet);
+  });
+
+  it('score is unchanged by wallet age (time_bonus was removed in v0.3)', () => {
+    const f = emptyFeatures();
+    const now = Math.floor(Date.now() / 1000);
+    const fresh = scoreWallet(probedWallet({ firstActivityTs: now - 86400 }), f).score;
+    const aged = scoreWallet(probedWallet({ firstActivityTs: now - 4000 * 86400 }), f).score;
+    expect(aged).toBe(fresh);
+    // The aged-wallet farming case the removal was meant to defeat: an old,
+    // busy wallet sitting in a tight cluster must still score as the cluster says.
+    const clustered: FeatureScores = {
+      ...f,
+      cluster_overlap_penalty: 25,
+      shared_funder_penalty: 15,
+      shared_funder_with: ['0xsibling'],
+    };
+    const agedFarmer = scoreWallet(
+      probedWallet({ firstActivityTs: now - 4000 * 86400, txCount: 50_000 }),
+      clustered
+    );
+    expect(agedFarmer.score).toBe(20); // (50 - 40) * 2
+    expect(agedFarmer.recommended_action).toBe('exclude');
+  });
+
+  it('age still moves CONFIDENCE — the term the score no longer uses', () => {
+    // Pins the seconds-per-year divisor. A mutant turning `365.25 * 86400` into
+    // `365.25 / 86400` survived until this assertion existed.
+    const f = emptyFeatures();
+    const now = Math.floor(Date.now() / 1000);
+    const young = scoreWallet(probedWallet({ firstActivityTs: now - 30 * 86400 }), f).confidence;
+    const old = scoreWallet(probedWallet({ firstActivityTs: now - 800 * 86400 }), f).confidence;
+    expect(old).toBeGreaterThan(young);
+    // 2 years or older saturates the age term at its full 0.1 weight; with
+    // tx_count > 0 contributing 0.15 and no cohort/corpus signals, that is 0.25.
+    expect(old).toBeCloseTo(0.25, 5);
+    // A 30-day wallet gets 0.15 + 0.1*(30/730) ≈ 0.154 -> rounded to 0.15.
+    expect(young).toBeCloseTo(0.15, 2);
+  });
+
+  it('age_days and tx_count are still reported even though they do not score', () => {
+    // Removing the computation must not remove the operator-facing fields.
+    const now = Math.floor(Date.now() / 1000);
+    const w = scoreWallet(
+      probedWallet({ firstActivityTs: now - 500 * 86400, txCount: 77 }),
+      emptyFeatures()
+    );
+    expect(w.age_days).toBe(500);
+    expect(w.tx_count).toBe(77);
+  });
+});
+
+// Every field below travels inside the signed payload, so a wrong value is a
+// wrong value a customer can verify the signature of. Mutation testing left
+// these three unpinned: `label: x ?? null` mutated to `x && null` (which nulls
+// a real label), and the contract row's `kind: 'negative'` mutated to `''`.
+describe('signed payload fields that mutation testing left unpinned', () => {
+  it('carries the operator-supplied label through, on the EOA path', () => {
+    const w = scoreWallet({ ...probedWallet(), label: 'whale-07' }, emptyFeatures());
+    expect(w.label).toBe('whale-07');
+  });
+
+  it('carries the operator-supplied label through, on the contract path', () => {
+    const w = scoreWallet(
+      { ...probedWallet({ addressType: 'contract' }), label: 'binance-hot-14' },
+      emptyFeatures()
+    );
+    expect(w.address_type).toBe('contract');
+    expect(w.label).toBe('binance-hot-14');
+  });
+
+  it('reports label as null — never undefined — when none was supplied', () => {
+    // null and undefined are not interchangeable here: canonicalize() drops an
+    // undefined key entirely, so the signed bytes would differ from the shape
+    // the SDK's types promise.
+    const w = scoreWallet(probedWallet(), emptyFeatures());
+    expect(w.label).toBeNull();
+  });
+
+  it("tags the contract breakdown row kind as 'negative'", () => {
+    const w = scoreWallet(probedWallet({ addressType: 'contract' }), emptyFeatures());
+    expect(w.signal_breakdown).toHaveLength(1);
+    expect(w.signal_breakdown[0]).toMatchObject({
+      source: 'address_is_contract',
+      contribution: 0,
+      max: 0,
+      kind: 'negative',
+    });
   });
 });

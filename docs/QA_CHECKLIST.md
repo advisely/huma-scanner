@@ -1,5 +1,9 @@
 # QA Checklist
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 Manual checks before every deploy to production. Takes ~10 minutes. Skipping it costs hours of regression debugging.
 
 ## Pre-Deploy (before merging to main)

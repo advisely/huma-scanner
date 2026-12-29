@@ -57,6 +57,22 @@ export type WalletNetwork = EvmNetwork | 'solana';
 export function addressSpace(network: WalletNetwork): Chain {
   return network === 'solana' ? 'solana' : 'evm';
 }
+
+/** The network a wallet is read on. Lists from before networks existed mean Ethereum. */
+export function networkOf(w: { chain: Chain; network?: WalletNetwork }): WalletNetwork {
+  return w.network ?? (w.chain === 'solana' ? 'solana' : 'ethereum');
+}
+
+/** One wallet on one network. The same EVM address on two networks is two wallets. */
+export function walletKey(w: { address: string; chain: Chain; network?: WalletNetwork }): string {
+  return `${networkOf(w)}:${normalizeAddress(w)}`;
+}
+
+/** EVM addresses are the same in any letter case; Solana addresses are not. */
+export function normalizeAddress(w: { address: string; chain: Chain }): string {
+  return w.chain === 'evm' ? w.address.toLowerCase() : w.address;
+}
+
 export type AddressType = 'eoa' | 'contract' | 'unknown';
 
 export interface ActivityProbe {
@@ -74,8 +90,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class RpcError extends Error {
   constructor(
     message: string,
-    readonly status: number | null, // null = RPC-level error, non-null = HTTP status
-    readonly retryable: boolean
+    readonly status: number | null, // HTTP status; null = RPC-level or network error
+    readonly retryable: boolean,
+    /** JSON-RPC error code, when the answer carried one. */
+    readonly code?: number
   ) {
     super(message);
     this.name = 'RpcError';
@@ -88,15 +106,49 @@ function isRetryableStatus(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
+/**
+ * True when the cause is the account or the network, not this wallet: the next
+ * wallet will fail the same way, so a scan that sees it again and again must stop.
+ */
+export function isSystemicFailure(err: unknown): boolean {
+  return err instanceof RpcError && (err.retryable || [401, 402, 403].includes(err.status ?? 0));
+}
+
+const RPC_TIMEOUT_MS = 30_000;
+
+/** Rate-limit codes that arrive inside an HTTP 200 body (JSON-RPC, Helius, Solana). */
+const RATE_LIMIT_CODES = [429, -32429, -32005];
+
+type RpcBody = { result?: unknown; error?: { code?: number; message?: string } } | null;
+
+/** Provider text without the URL and the API key it embeds, and short enough to print. */
+function redact(text: string, url: string): string {
+  const key = url.split(/[/=]/).at(-1) || url;
+  return text
+    .replace(/https?:\/\/\S+/g, '<url>')
+    .replaceAll(key, '<key>')
+    .slice(0, 200);
+}
+
 // NOTE (security): the HTTP error body is deliberately NOT included in the thrown
 // message. Alchemy/Helius echo the request URL — which embeds the API key — into
 // some error responses, and this string surfaces in scan output. Status only.
 async function jsonRpc(url: string, method: string, params: unknown[]): Promise<unknown> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  });
+  let res: Response;
+  let body: RpcBody | undefined;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+    });
+    if (res.ok) body = (await res.json()) as RpcBody;
+  } catch (err) {
+    // The code only (ENOTFOUND, TimeoutError): the message can carry the URL.
+    const { cause, name } = err as { cause?: { code?: string }; name?: string };
+    throw new RpcError(`RPC ${method} network error (${cause?.code ?? name})`, null, true);
+  }
   if (!res.ok) {
     throw new RpcError(
       `RPC ${method} HTTP ${res.status}`,
@@ -104,21 +156,28 @@ async function jsonRpc(url: string, method: string, params: unknown[]): Promise<
       isRetryableStatus(res.status)
     );
   }
-  const body = (await res.json()) as { result?: unknown; error?: { message?: string } };
-  if (body.error) {
-    // RPC-level errors (bad params, method unsupported) are not retryable.
-    throw new RpcError(`RPC ${method} error: ${body.error.message ?? 'unknown'}`, null, false);
+  if (body?.error) {
+    if (RATE_LIMIT_CODES.includes(body.error.code ?? 0)) {
+      throw new RpcError(`RPC ${method} rate limit`, 429, true);
+    }
+    // Other RPC-level errors (bad params, method unsupported) are not retryable.
+    const { code, message } = body.error;
+    const text = redact(String(message ?? 'unknown'), url);
+    throw new RpcError(`RPC ${method} error: ${text}`, null, false, code);
+  }
+  if (body?.result === undefined) {
+    throw new RpcError(`RPC ${method} gave no result`, null, true);
   }
   return body.result;
 }
 
 // Bounded retry with exponential backoff for transient failures. Non-retryable
-// errors (auth, bad params) throw immediately. Max ~3 attempts over ~3s.
+// errors (auth, bad params) throw immediately. 5 attempts, 4.5s of waiting at most.
 export async function jsonRpcWithRetry(
   url: string,
   method: string,
   params: unknown[],
-  maxAttempts = 3
+  maxAttempts = 5
 ): Promise<unknown> {
   let lastErr: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -127,7 +186,7 @@ export async function jsonRpcWithRetry(
     } catch (err) {
       lastErr = err;
       if (!(err instanceof RpcError) || !err.retryable || attempt === maxAttempts) throw err;
-      await sleep(300 * 2 ** (attempt - 1)); // 300ms, 600ms
+      await sleep(300 * 2 ** (attempt - 1)); // 300, 600, 1200, 2400 ms
     }
   }
   throw lastErr;
@@ -181,7 +240,8 @@ export class EnsResolutionError extends Error {}
  * are returned lowercased without an RPC call.
  */
 export async function resolveEns(name: string, alchemyKey: string): Promise<string> {
-  if (name.startsWith('0x')) return name.toLowerCase();
+  // An address has no dot, and `0xname.eth` is a name.
+  if (name.startsWith('0x') && !name.includes('.')) return name.toLowerCase();
   if (!name.includes('.')) {
     throw new EnsResolutionError(`Not a valid ENS name or 0x address: "${name}"`);
   }
@@ -227,9 +287,9 @@ export async function probeEvm(
 ): Promise<ActivityProbe> {
   const url = alchemyUrl(network, apiKey);
 
-  // Accept ENS names (anything not starting with 0x and containing a dot) — resolve via mainnet
+  // Accept ENS names (anything with a dot) — resolve via mainnet
   // registry. .eth is the common case; .uni, .luxe, etc. also work through the same registry.
-  const looksLikeName = !address.startsWith('0x') && address.includes('.');
+  const looksLikeName = address.includes('.');
   const resolved = looksLikeName ? await resolveEns(address, apiKey) : address.toLowerCase();
 
   // CHEAP CHECK FIRST: is this a contract? `eth_getCode` returns '0x' for EOAs,
@@ -243,10 +303,10 @@ export async function probeEvm(
   //
   // Contracts (exchanges, bridges, multisigs, ERC20s) are not humans and shouldn't be
   // scored on the human-likeness scale.
-  const code = (await jsonRpcWithRetry(url, 'eth_getCode', [resolved, 'latest'])) as string;
-  const isEmpty = !code || code === '0x' || code === '0x0';
-  const isEip7702Delegation =
-    typeof code === 'string' && code.toLowerCase().startsWith('0xef0100') && code.length === 48;
+  const code = await jsonRpcWithRetry(url, 'eth_getCode', [resolved, 'latest']);
+  if (typeof code !== 'string') throw unusable('eth_getCode');
+  const isEmpty = code === '' || code === '0x' || code === '0x0';
+  const isEip7702Delegation = code.toLowerCase().startsWith('0xef0100') && code.length === 48;
   const isContract = !isEmpty && !isEip7702Delegation;
 
   if (isContract) {
@@ -274,9 +334,10 @@ export async function probeEvm(
       maxCount: '0x14', // 20
       order: 'asc',
     },
-  ])) as { transfers?: Array<{ from: string; metadata?: { blockTimestamp?: string } }> };
+  ])) as { transfers?: Array<{ from: string; metadata?: { blockTimestamp?: string } }> } | null;
+  if (!Array.isArray(inbound?.transfers)) throw unusable('alchemy_getAssetTransfers');
 
-  const firstInbound = inbound.transfers?.[0];
+  const firstInbound = inbound.transfers[0];
   const firstInboundFrom = firstInbound?.from?.toLowerCase() ?? null;
   const firstActivityTs = firstInbound?.metadata?.blockTimestamp
     ? Math.floor(new Date(firstInbound.metadata.blockTimestamp).getTime() / 1000)
@@ -293,9 +354,10 @@ export async function probeEvm(
       maxCount: '0x32', // 50
       order: 'desc',
     },
-  ])) as { transfers?: Array<{ to: string }> };
+  ])) as { transfers?: Array<{ to: string }> } | null;
+  if (!Array.isArray(outbound?.transfers)) throw unusable('alchemy_getAssetTransfers');
 
-  const recipients = (outbound.transfers ?? [])
+  const recipients = outbound.transfers
     .map((t) => t.to?.toLowerCase())
     .filter((x): x is string => Boolean(x));
   const distinctRecipients = Array.from(new Set(recipients)).slice(0, 20);
@@ -306,6 +368,7 @@ export async function probeEvm(
     'latest',
   ])) as string;
   const txCount = Number.parseInt(countHex, 16);
+  if (Number.isNaN(txCount)) throw unusable('eth_getTransactionCount');
 
   await sleep(120); // be polite to the free tier
   return {
@@ -321,6 +384,55 @@ export async function probeEvm(
 
 // ─────────────────────── Solana (Helius) ───────────────────────
 
+/** An answer without the data asked for. Reading it as "none" would make the wallet look clean. */
+function unusable(method: string): RpcError {
+  return new RpcError(`RPC ${method} gave an unusable answer`, null, false);
+}
+
+/** Solana: the transaction exists, and this RPC cannot decode its version. */
+const UNSUPPORTED_TRANSACTION_VERSION = -32015;
+
+interface SolanaBalances {
+  keys: Array<{ pubkey: string; signer?: boolean }>;
+  pre: number[];
+  post: number[];
+}
+
+/**
+ * The accounts of a transaction with their balances before and after. Null only when
+ * the RPC cannot decode this version of transaction. Every other failure (quota,
+ * network, missing data) fails the wallet.
+ */
+async function solanaBalances(url: string, signature: string): Promise<SolanaBalances | null> {
+  let tx: {
+    transaction?: { message?: { accountKeys?: SolanaBalances['keys'] } };
+    meta?: { preBalances?: number[]; postBalances?: number[] } | null;
+  } | null;
+  const read = async () =>
+    (await jsonRpcWithRetry(url, 'getTransaction', [
+      signature,
+      { maxSupportedTransactionVersion: 0, encoding: 'jsonParsed' },
+    ])) as typeof tx;
+  try {
+    tx = await read();
+    if (tx === null) {
+      // A node that lags behind may have the signature before the transaction.
+      await sleep(1000);
+      tx = await read();
+    }
+  } catch (err) {
+    if (err instanceof RpcError && err.code === UNSUPPORTED_TRANSACTION_VERSION) return null;
+    throw err;
+  }
+  const keys = tx?.transaction?.message?.accountKeys;
+  const pre = tx?.meta?.preBalances;
+  const post = tx?.meta?.postBalances;
+  if (!Array.isArray(keys) || !Array.isArray(pre) || !Array.isArray(post)) {
+    throw unusable('getTransaction');
+  }
+  return { keys, pre, post };
+}
+
 export async function probeSolana(address: string, apiKey: string): Promise<ActivityProbe> {
   const url = `${HELIUS_BASE}/?api-key=${apiKey}`;
 
@@ -331,8 +443,9 @@ export async function probeSolana(address: string, apiKey: string): Promise<Acti
     address,
     { limit: 1000 },
   ])) as Array<{ signature: string; blockTime?: number }>;
+  if (!Array.isArray(sigs)) throw unusable('getSignaturesForAddress');
 
-  if (!sigs || sigs.length === 0) {
+  if (sigs.length === 0) {
     return {
       firstInboundFrom: null,
       firstActivityTs: null,
@@ -351,28 +464,13 @@ export async function probeSolana(address: string, apiKey: string): Promise<Acti
   // Resolve first inbound funder: fetch the first transaction and find an Account that
   // transferred SOL into our address.
   let firstInboundFrom: string | null = null;
-  try {
-    const firstTx = (await jsonRpcWithRetry(url, 'getTransaction', [
-      firstSig.signature,
-      { maxSupportedTransactionVersion: 0, encoding: 'jsonParsed' },
-    ])) as {
-      transaction?: { message?: { accountKeys?: Array<{ pubkey: string; signer?: boolean }> } };
-      meta?: { preBalances?: number[]; postBalances?: number[] };
-    } | null;
-
-    const keys = firstTx?.transaction?.message?.accountKeys ?? [];
-    const pre = firstTx?.meta?.preBalances ?? [];
-    const post = firstTx?.meta?.postBalances ?? [];
+  const first = await solanaBalances(url, firstSig.signature);
+  if (first) {
     // The first signer whose balance decreased is the funder candidate.
-    for (let i = 0; i < keys.length; i++) {
-      const delta = (post[i] ?? 0) - (pre[i] ?? 0);
-      if (keys[i]?.pubkey !== address && keys[i]?.signer && delta < 0) {
-        firstInboundFrom = keys[i].pubkey;
-        break;
-      }
-    }
-  } catch {
-    // First-tx parse can fail on edge cases (e.g., old versioned txs). Leave funder null.
+    const funder = first.keys.find(
+      (k, i) => k.pubkey !== address && k.signer && (first.post[i] ?? 0) < (first.pre[i] ?? 0)
+    );
+    firstInboundFrom = funder?.pubkey ?? null;
   }
 
   // Recent exit recipients: peek at the most recent ~30 tx and collect any non-self account
@@ -380,28 +478,16 @@ export async function probeSolana(address: string, apiKey: string): Promise<Acti
   const recentTop = sigs.slice(0, 30);
   const exitCounts = new Map<string, number>();
   for (const s of recentTop) {
-    try {
-      const tx = (await jsonRpcWithRetry(url, 'getTransaction', [
-        s.signature,
-        { maxSupportedTransactionVersion: 0, encoding: 'jsonParsed' },
-      ])) as {
-        transaction?: { message?: { accountKeys?: Array<{ pubkey: string }> } };
-        meta?: { preBalances?: number[]; postBalances?: number[] };
-      } | null;
-      const keys = tx?.transaction?.message?.accountKeys ?? [];
-      const pre = tx?.meta?.preBalances ?? [];
-      const post = tx?.meta?.postBalances ?? [];
-      for (let i = 0; i < keys.length; i++) {
-        const delta = (post[i] ?? 0) - (pre[i] ?? 0);
-        if (keys[i]?.pubkey !== address && delta > 1_000_000) {
-          // >0.001 SOL gain — counts as a transfer to that account
-          exitCounts.set(keys[i].pubkey, (exitCounts.get(keys[i].pubkey) ?? 0) + 1);
-        }
+    const tx = await solanaBalances(url, s.signature);
+    if (!tx) continue;
+    for (const [i, key] of tx.keys.entries()) {
+      const delta = (tx.post[i] ?? 0) - (tx.pre[i] ?? 0);
+      if (key.pubkey !== address && delta > 1_000_000) {
+        // >0.001 SOL gain — counts as a transfer to that account
+        exitCounts.set(key.pubkey, (exitCounts.get(key.pubkey) ?? 0) + 1);
       }
-      await sleep(140); // pace under 10 RPS
-    } catch {
-      // ignore individual tx parse failures
     }
+    await sleep(140); // pace under 10 RPS
   }
 
   const recentOutboundTo = [...exitCounts.entries()]

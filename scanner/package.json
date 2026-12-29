@@ -1,7 +1,8 @@
 {
-  "name": "@advisely/huma-scanner",
-  "version": "0.5.0",
-  "description": "HUMA wallet-graph scanner \u2014 signed sybil-risk scoring for any wallet list. Ethereum, Base, Arbitrum, Optimism, Polygon, Avalanche and Solana via free-tier Helius + Alchemy RPCs. Ed25519-signed JSON + Markdown + HTML reports.",
+  "name": "@huma-protocol/scanner",
+  "version": "0.8.1",
+  "packageManager": "pnpm@11.22.0",
+  "description": "HUMA wallet-graph scanner — signed sybil-risk scoring for any wallet list. Ethereum, Base, Arbitrum, Optimism, Polygon, Avalanche and Solana via free-tier Helius + Alchemy RPCs. Ed25519-signed JSON + Markdown + HTML reports.",
   "keywords": [
     "sybil",
     "airdrop",
@@ -33,7 +34,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.23.2"
   },
   "bin": {
     "huma": "./dist/src/scan.js",
@@ -41,7 +42,8 @@
   },
   "main": "./dist/src/scan.js",
   "files": [
-    "dist/",
+    "dist/src/",
+    "dist/tools/ingest-layerzero.js",
     "data/sybil-corpus.example.csv",
     "data/exchanges.example.csv",
     "examples/sample-wallets.csv",
@@ -55,11 +57,8 @@
     "fetch-corpus": "tsx tools/ingest-layerzero.ts",
     "fetch-hop": "tsx tools/ingest-hop-issues.ts",
     "fetch-eth-labels": "tsx tools/ingest-eth-labels.ts",
-    "merge-corpus": "tsx tools/merge-corpus.ts",
     "eval:build": "tsx tools/build-eval-corpus.ts",
     "eval:metrics": "tsx tools/run-eval.ts",
-    "trackb": "tsx tools/trackb.ts",
-    "trackc": "tsx tools/trackc.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src/ tools/",
     "format": "biome check --write src/ tools/",
@@ -68,24 +67,30 @@
     "build": "tsc -p tsconfig.build.json && chmod +x dist/src/scan.js dist/tools/ingest-layerzero.js",
     "clean": "rm -rf dist",
     "prepublishOnly": "pnpm clean && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "audits": "tsx tools/run-audits.ts",
     "eval:sweep": "tsx tools/sweep-common-exit.ts",
-    "pretest": "pnpm --filter @huma-protocol/sdk build"
+    "pretest": "pnpm build:sdk",
+    "build:sdk": "pnpm --filter @huma-protocol/sdk build",
+    "pretypecheck": "pnpm build:sdk",
+    "prebuild": "pnpm build:sdk"
   },
   "dependencies": {
+    "@huma-protocol/sdk": "workspace:*",
     "@noble/ed25519": "2.1.0",
-    "@noble/hashes": "1.5.0",
-    "@noble/secp256k1": "^2.3.0",
-    "tsx": "4.22.0",
-    "@huma-protocol/sdk": "workspace:*"
+    "@noble/hashes": "1.5.0"
   },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
-    "@stryker-mutator/core": "^10.0.0",
-    "@stryker-mutator/vitest-runner": "^10.0.0",
-    "@types/node": "20.14.0",
-    "@vitest/coverage-v8": "4.1.11",
+    "@noble/secp256k1": "^2.3.0",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/vitest-runner": "^10.2.0",
+    "@types/node": "22.20.1",
+    "@vitest/coverage-v8": "4.1.12",
+    "fast-check": "5.0.1",
+    "knip": "6.58.0",
+    "tsx": "4.23.16",
     "typescript": "5.5.3",
-    "vitest": "4.1.11"
+    "vitest": "4.1.12"
   },
   "publishConfig": {
     "access": "public"

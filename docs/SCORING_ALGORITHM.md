@@ -1,5 +1,8 @@
 # Scoring Algorithm
 
+> **What runs today** is the box under Variant A: `wallet-graph-v0.3.1`, four wallet-graph checks, limits 60 and 80.
+> The rest of this page (handles, identity sources, behavioral signals, calibration) is design and is not built.
+
 The core IP. Tune carefully. Versioned (algorithm_version field) so we can evolve without breaking integrations.
 
 ## Design Principles
@@ -29,13 +32,13 @@ When `handle_type ∈ {wallet, ens}`:
 > | `onchain_history + time_bonus` | **0.2634** — anti-predictive |
 > | Combined (what v0.2 shipped) | 0.5772 |
 >
-> Those 35 of ~85 points rewarded aged wallets carrying transaction volume — precisely what aged-wallet farming produces — and dragged a working signal below the S1 gate.
+> Those 35 of ~85 points rewarded aged wallets carrying transaction volume — precisely what aged-wallet farming produces — and dragged a working signal below the 0.75 target.
 >
 > **v0.3 Variant A is:** `score = clamp(0, 100, wallet_cluster_contribution × 2)`, i.e. `100 − 2×penalties`, with penalty caps doubled in the breakdown (−30 / −30 / −20 / −50) and default thresholds **60 / 80** (exclude / accept). `age_days` and `tx_count` remain top-level report fields — the operator still sees them, they simply no longer move the number.
 >
 > **Caveat:** sybil labels are 2024-era and negatives are current, so "age" partly separates label *vintage* rather than sybil-ness; the 0.2634 is likely inflated by that confound. Removal is justified because it measurably helps on the realistic population and aged-wallet farming is cheap — not because age is proven worthless in general.
 >
-> See `scanner/README.md` → "Methodology + Results (eval v2)" and `docs/GO_NO_GO.md` status log.
+> See `scanner/METHODOLOGY.md` for the measurement.
 
 ```
 score = round(
@@ -78,8 +81,8 @@ Maximum possible (before calibration): 120 (Variant A) / 135 (Variant B) — cap
 **Scope changes vs earlier drafts:**
 - `wallet_cluster_contribution` is **new in v0.1** and is the **dominant** contributor for the airdrop wedge (Variant A, cap 50 pts). For handle-based scoring (Variant B), it caps at 15 pts and acts as a secondary signal. Wallet-graph signals are the actual moat-relevant input for Phase 1.
 - `google_contribution` and `ens_contribution` are **removed from v0.1** and deferred to v0.2 (Phase 2).
-- `behavioral_contribution` is **deferred from Week 5 to Phase 2** (AI-abuse wedge). It does not help the airdrop wedge — most scored wallets have no associated browser session in our extension. The extension still ships in Week 5 for badge injection; the behavioral *collector* module ships in Phase 2 when the AI-abuse wedge opens. See `MOAT.md` Layer 2.
-- `calibration_factor` is **new in v0.1.1** (Month 3+). Server-only per-source multiplier derived from `integration_feedback` (see `MOAT.md` Layer 1). Applied at score-computation time, **not** exposed in the breakdown.
+- `behavioral_contribution` is **deferred from Week 5 to Phase 2** (AI-abuse wedge). It does not help the airdrop wedge — most scored wallets have no associated browser session in our extension. The extension still ships in Week 5 for badge injection; the behavioral *collector* module ships in Phase 2 when the AI-abuse wedge opens.
+- `calibration_factor` is **new in v0.1.1** (Month 3+). Server-only per-source multiplier derived from `integration_feedback`. Applied at score-computation time, **not** exposed in the breakdown.
 
 ### `wallet_cluster_contribution` — sub-signals
 
@@ -96,7 +99,7 @@ wallet_cluster_contribution =
   + min(50, max(0, 50 - sum_of_penalties))
 ```
 
-Starts at 50 (presumed clean), subtracts for evidence of farming behavior. Floors at 0. Sub-signal definitions, thresholds, and graph-distance algorithm are **not published** — same asymmetry as calibration weights (see `MOAT.md` Layer 1). Every published sub-signal becomes a recipe for evasion.
+Starts at 50 (presumed clean), subtracts for evidence of farming behavior. Floors at 0. Sub-signal definitions, thresholds, and graph-distance algorithm are **not published** — same asymmetry as calibration weights. Every published sub-signal becomes a recipe for evasion.
 
 **Infrastructure dependency:** wallet-graph computation requires read access to blockchain RPC for the chains the wedge targets (Solana + Ethereum mainnet + Base for Phase 1). Use Helius for Solana, Alchemy or Quicknode for EVM chains. Free tiers cover MVP volume; budget ~$50/mo from Month 3 onward.
 
@@ -171,7 +174,7 @@ ens_contribution = min(5, registration_age_years / 2 * 5)
 
 ### Behavioral (up to 15 points, v0.1)
 
-Requires the HUMA Chrome extension installed for at least 14 days. Server receives only hashed/bucketed features (see `MOAT.md` Layer 2). The exact mapping from feature bucket to point contribution is **not published** — competitors who fake the features still need to know the LSH families and bucket scoring.
+Requires the HUMA Chrome extension installed for at least 14 days. Server receives only hashed/bucketed features. The exact mapping from feature bucket to point contribution is **not published** — competitors who fake the features still need to know the LSH families and bucket scoring.
 
 ```
 behavioral_contribution =
@@ -306,7 +309,7 @@ Every score response includes `algorithm_version`. When v0.2 ships:
 ```typescript
 // packages/scoring/src/index.ts
 
-import type { Signal, ScoreResult, SignalContribution } from '@huma/types';
+import type { Signal, ScoreResult, SignalContribution } from '@huma-protocol/types';
 import { config } from './config';
 
 export function computeScore(signals: Signal[]): ScoreResult {

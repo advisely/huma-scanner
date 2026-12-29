@@ -7,7 +7,7 @@ export default defineConfig({
     // RUN. That is how a canonicalize/JSON.stringify disagreement over `undefined`
     // shipped: it made every signed report unverifiable from disk, and the one
     // suite positioned to catch it was invisible to the runner.
-    // CLAUDE.md lesson #3: hardcoded lists drift silently.
+    // Hardcoded lists drift silently.
     include: ['src/**/*.test.ts', 'tools/**/*.test.ts', 'packages/**/src/**/*.test.ts'],
     coverage: {
       provider: 'v8',

@@ -1,5 +1,9 @@
 # Environment Setup
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 How to go from a fresh machine to a working dev environment in 30-60 minutes.
 
 ## Prerequisites
@@ -13,7 +17,7 @@ How to go from a fresh machine to a working dev environment in 30-60 minutes.
 ## Step 1: Install Tools
 
 ```bash
-# Node.js 20+ via mise (preferred) or nvm
+# Node.js 22.23.2+ via mise (preferred) or nvm
 curl https://mise.run | sh
 mise use --global node@20
 
@@ -47,7 +51,7 @@ claude --version
 ## Step 2: Clone Repo
 
 ```bash
-git clone git@github.com:huma-protocol/huma-protocol.git
+git clone git@github.com:advisely/huma-scanner.git
 cd huma-protocol
 ```
 

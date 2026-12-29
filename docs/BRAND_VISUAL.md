@@ -1,5 +1,7 @@
 # Brand Visual Identity
 
+> Used by the [scanner README](../scanner/README.md) and the `demo/` pages. Addresses under `huma.dev` in the mock-ups are placeholders.
+
 The wordmark, the symbol, and how to use them. Pair this with `DESIGN_SYSTEM.md` for the full picture.
 
 ## Logo

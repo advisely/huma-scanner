@@ -1,5 +1,8 @@
 # Terms of Service — TEMPLATE
 
+> **Template for a planned hosted service. It is not in force.** The scanner runs on your own machine and sends HUMA
+> nothing. Web addresses under `huma.dev` are placeholders. Until the website runs, write to the address below.
+
 ⚠️ **IMPORTANT:** This is a starting-point template, not legal advice. Have a lawyer review before publishing. The bracketed sections need customization. I am not a lawyer.
 
 ---
@@ -92,8 +95,8 @@ Prices listed are exclusive of applicable taxes. We collect Canadian GST/QST, U.
 ### 9.1 Our IP
 We retain all rights, title, and interest in the Service, including the scoring algorithm (with the exception of portions we open-source under specific licenses), the website design, the Chrome extension, and our trademarks.
 
-### 9.2 Open-Source Components
-Portions of HUMA are open-source. The scoring algorithm reference implementation is available under Apache 2.0. The Chrome extension is available under MIT. These open-source licenses apply only to the components and code expressly published under them.
+### 9.2 Published Source Code
+The scanner (`@huma-protocol/scanner`) is published under the Business Source License 1.1. The verification library (`@huma-protocol/sdk`) is published under Apache 2.0. These licenses apply only to the code expressly published under them.
 
 ### 9.3 License to You
 We grant you a limited, revocable, non-exclusive, non-transferable license to use the Service for its intended purpose in accordance with these Terms.
@@ -143,7 +146,7 @@ These Terms are governed by the laws of Quebec, Canada (excluding conflict-of-la
 
 Any dispute will be brought in the courts of Quebec, Canada, except where consumer protection law in your jurisdiction provides otherwise.
 
-We encourage you to contact us at hello@huma.dev to resolve disputes informally before initiating formal proceedings.
+We encourage you to contact us at yassine@boumiza.com to resolve disputes informally before initiating formal proceedings.
 
 ## 16. Miscellaneous
 
@@ -151,7 +154,7 @@ We encourage you to contact us at hello@huma.dev to resolve disputes informally 
 - **Severability:** if any provision is found unenforceable, the rest remains in effect.
 - **Waiver:** failure to enforce a provision is not a waiver.
 - **Assignment:** you may not assign these Terms without our written consent. We may assign these Terms in connection with a merger, acquisition, or sale.
-- **Contact:** hello@huma.dev for general; legal@huma.dev for legal matters.
+- **Contact:** yassine@boumiza.com
 
 ## 17. Special Provisions
 
@@ -162,14 +165,14 @@ You have rights under GDPR described in our Privacy Policy. Nothing in these Ter
 You have rights under CCPA described in our Privacy Policy.
 
 ### 17.3 For Users in Quebec
-You have rights under Quebec Law 25 (formerly Bill 64) described in our Privacy Policy. Our designated privacy officer is Yassine at privacy@huma.dev.
+You have rights under Quebec Law 25 (formerly Bill 64) described in our Privacy Policy. Our designated privacy officer is Yassine at yassine@boumiza.com.
 
 ### 17.4 For Enterprise Customers
 If you have a separate Enterprise agreement with us, the terms of that agreement supersede these Terms to the extent of any conflict.
 
 ---
 
-**Questions?** Contact us at hello@huma.dev.
+**Questions?** Contact us at yassine@boumiza.com.
 
 ---
 

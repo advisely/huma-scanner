@@ -1,4 +1,7 @@
-sybil-corpus.csv
+# A full corpus belongs in a private repository only. Published: *.example.csv.
 sybil-corpus.full.csv
 layerzero-raw/
 *.zip
+sybil-corpus.csv
+exchanges.csv
+feedback.csv

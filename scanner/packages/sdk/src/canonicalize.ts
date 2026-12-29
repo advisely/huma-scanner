@@ -20,7 +20,7 @@
 // `"allocation_usd":undefined` into the signed message — not even valid JSON —
 // while JSON.stringify dropped those keys from the written file. Result: EVERY
 // signed report the scanner ever wrote failed `huma verify`, which is the whole
-// point of Layer 0 in docs/MOAT.md and the reason @huma-protocol/sdk exists.
+// point of signing and the reason @huma-protocol/sdk exists.
 //
 // The unit tests passed throughout, because their fixtures built wallet objects
 // without the optional keys present-at-all. The gap was file round-trip, and it
@@ -31,6 +31,9 @@
 //   - in an ARRAY, an undefined element becomes null (position must be kept)
 //   - functions and symbols follow the same rule as undefined
 // A caller that needs an explicit "no value" in the signed payload must use null.
+//
+// One difference on purpose: NaN and Infinity throw. JSON.stringify writes them as null,
+// so a report could hold a number the signature does not cover.
 
 /** True for values JSON.stringify refuses to represent (drops in objects, nulls in arrays). */
 function isOmitted(v: unknown): boolean {
@@ -38,6 +41,9 @@ function isOmitted(v: unknown): boolean {
 }
 
 export function canonicalize(value: unknown): string {
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    throw new TypeError('Only finite numbers can be signed or verified');
+  }
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) {
     // Array holes and undefined elements serialize as null, exactly as

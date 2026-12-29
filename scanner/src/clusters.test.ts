@@ -50,6 +50,24 @@ describe('topClusters', () => {
     expect(funderClusters[0]!.size).toBeGreaterThanOrEqual(2);
   });
 
+  it('adds up both allocations of an address on two networks, and counts it once', () => {
+    const features = { ...baseFeatures, shared_funder_with: ['0xb'] };
+    const wallets = [
+      w({ address: '0xa', allocation_usd: 1, features }),
+      w({ address: '0xa', allocation_usd: 1000, features }),
+    ];
+    // Two rows of one address are not a group.
+    expect(topClusters(wallets)).toEqual([]);
+    const b = w({
+      address: '0xb',
+      allocation_usd: 1,
+      features: { ...features, shared_funder_with: ['0xa'] },
+    });
+    expect(topClusters([...wallets, b])).toMatchObject([
+      { size: 2, exposure_usd: 1002, members: ['0xa', '0xb'] },
+    ]);
+  });
+
   it('surfaces corpus_cohort when any wallet has corpus hits', () => {
     const wallets = [
       w({

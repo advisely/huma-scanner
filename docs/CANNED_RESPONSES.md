@@ -1,5 +1,9 @@
 # Canned Responses
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 Pre-written replies for high-volume support questions. Always personalize before sending — use `{name}`, `{their_issue}`, etc.
 
 These follow the response principles in `SUPPORT_PLAYBOOK.md`.
@@ -258,7 +262,7 @@ Hover the badge for a breakdown. Click to see the public profile
 
 Install: https://chrome.google.com/webstore/...
 
-No tracking, no telemetry by default. Open source on GitHub.
+No tracking, no telemetry by default.
 
 — Yassine
 ```
@@ -302,12 +306,12 @@ Yes. Specifically:
 - Right to erasure: delete account self-serve
 - Data portability: JSON export
 - Lawful basis: legitimate interest + consent for marketing
-- Data Protection Officer: me (yassine@huma.dev)
+- Data Protection Officer: me (yassine@boumiza.com)
 - No data transfers outside EU by default (Enterprise can pin EU
   residency)
 
 If you have a specific request under GDPR (or PIPEDA, CCPA, Quebec
-Law 25), email privacy@huma.dev. We respond within 30 days.
+Law 25), email yassine@boumiza.com. We respond within 30 days.
 
 — Yassine
 ```
@@ -399,7 +403,7 @@ Fair shorthand. The mapping itself is one piece of it. The interesting
 part is the aggregation and scoring layer — taking signals from 8 sources
 of varying reliability and producing a single number with confidence.
 
-Open source if you want to look: github.com/huma-protocol/scoring
+The source is public if you want to look: github.com/advisely/huma-scanner
 ```
 
 Don't get defensive. Acknowledge then point to substance.
@@ -430,16 +434,16 @@ export and delete. But we won't.
 
 ## When You're Out of Office
 
-Auto-reply for support@huma.dev:
+Auto-reply for yassine@boumiza.com:
 
 ```
-Subject: Auto-reply: support@huma.dev
+Subject: Auto-reply: yassine@boumiza.com
 
 Thanks for emailing. I'm offline until {date} and will reply when
 I'm back.
 
 If this is urgent (security, P0 bug, data concern), email me
-directly at yassine@huma.dev — I'll see it on mobile.
+directly at yassine@boumiza.com — I'll see it on mobile.
 
 Otherwise, you might find an answer at huma.dev/faq or huma.dev/docs.
 

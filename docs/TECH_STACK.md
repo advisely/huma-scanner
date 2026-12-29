@@ -1,5 +1,9 @@
 # Tech Stack
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 Every choice + why. Claude Code should not introduce alternatives without explicit approval.
 
 ## The Stack
@@ -98,7 +102,7 @@ Each environment has its own:
 ## Local Development Setup (one-time)
 
 ```bash
-# Prereqs: Node 20+, pnpm 9+, Docker (for local Supabase if needed)
+# Prereqs: Node 22.23.2+, pnpm 11, Docker (for local Supabase if needed)
 git clone https://github.com/yourname/huma-protocol
 cd huma-protocol
 pnpm install
@@ -123,7 +127,7 @@ pnpm dev                # Starts web (3000) + api (8787)
 | Better Stack | 1GB logs, 10 monitors | $25/mo Pro | $0 |
 | Domain | — | $12–$30/year | $20 |
 
-**Year 1 realistic total cash burn: $200–$800** depending on user volume.
+**Estimated cost of these services in year 1: $200–$800**, depending on user volume.
 
 ## Don't-Change Decisions
 

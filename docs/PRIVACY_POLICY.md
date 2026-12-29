@@ -1,5 +1,8 @@
 # Privacy Policy — TEMPLATE
 
+> **Template for a planned hosted service. It is not in force.** The scanner runs on your own machine and sends HUMA
+> nothing. Web addresses under `huma.dev` are placeholders. Until the website runs, write to the address below.
+
 ⚠️ **Not legal advice.** Have a privacy lawyer review before publishing. I'm not a lawyer. This is a starting point.
 
 ---
@@ -144,7 +147,7 @@ You have the right to:
 
 ### How to exercise rights
 - Most rights are self-serve in your dashboard
-- For others, email privacy@huma.dev
+- For others, email yassine@boumiza.com
 - We respond within 30 days (sometimes 60 with extension notice)
 
 ### Identity verification
@@ -162,12 +165,12 @@ California residents have additional rights:
 - Right to non-discrimination for exercising rights
 - Right to limit use of sensitive personal information (we don't use it for cross-context behavioral advertising)
 
-Designated agent: privacy@huma.dev
+Designated agent: yassine@boumiza.com
 
 ### 6.2 European Union (GDPR)
 EU residents have full GDPR rights as described in Section 5.
 
-Our Data Protection Officer: yassine@huma.dev. (Note: we are below the threshold requiring a formal DPO, but Yassine serves as the contact for privacy matters.)
+Our Data Protection Officer: yassine@boumiza.com. (Note: we are below the threshold requiring a formal DPO, but Yassine serves as the contact for privacy matters.)
 
 Our representative in the EU: [Required only if we have substantial EU presence; consult lawyer.]
 
@@ -178,18 +181,18 @@ Quebec residents have rights under Law 25:
 - Right to data portability
 - Right to access and correction
 
-Designated person responsible for protection of personal information: Yassine, privacy@huma.dev
+Designated person responsible for protection of personal information: Yassine, yassine@boumiza.com
 
 If we make decisions about you based solely on automated processing of your data (currently the humanity score is computed, but it doesn't affect decisions WE make about you), we will inform you.
 
 ### 6.4 Canada (PIPEDA)
-Canadian residents have rights under PIPEDA, exercised via privacy@huma.dev.
+Canadian residents have rights under PIPEDA, exercised via yassine@boumiza.com.
 
 ### 6.5 UK
 Same as EU. We comply with UK GDPR.
 
 ### 6.6 Other jurisdictions
-We aim to comply with applicable privacy law in jurisdictions where we operate. If you have a question specific to your jurisdiction, contact privacy@huma.dev.
+We aim to comply with applicable privacy law in jurisdictions where we operate. If you have a question specific to your jurisdiction, contact yassine@boumiza.com.
 
 ---
 
@@ -219,7 +222,7 @@ Transfers from the EU to the US use Standard Contractual Clauses approved by the
 
 ## 9. Children's Privacy
 
-The Service is not directed at children under 13 (or 16 where applicable). We do not knowingly collect data from children. If you believe we have, contact privacy@huma.dev so we can investigate.
+The Service is not directed at children under 13 (or 16 where applicable). We do not knowingly collect data from children. If you believe we have, contact yassine@boumiza.com so we can investigate.
 
 ---
 
@@ -227,7 +230,7 @@ The Service is not directed at children under 13 (or 16 where applicable). We do
 
 We may send you product updates and newsletters. You can unsubscribe at any time:
 - Click "Unsubscribe" in any marketing email
-- Email privacy@huma.dev
+- Email yassine@boumiza.com
 - Adjust preferences in dashboard settings
 
 Transactional emails (account, billing, security) cannot be unsubscribed from while you have an account.
@@ -238,7 +241,7 @@ Transactional emails (account, billing, security) cannot be unsubscribed from wh
 
 We use:
 - **Strictly necessary cookies** (authentication, session management) — required, no consent banner
-- **Analytics cookies** (PostHog) — minimal, you can opt out via privacy@huma.dev
+- **Analytics cookies** (PostHog) — minimal, you can opt out via yassine@boumiza.com
 - **No advertising cookies, no third-party tracking pixels, no fingerprinting tools**
 
 You can manage cookies in your browser settings, but disabling necessary cookies will break authentication.
@@ -254,8 +257,7 @@ We may update this Privacy Policy. Material changes will be communicated by emai
 ## 13. Contact
 
 For privacy questions, requests, or concerns:
-- Email: privacy@huma.dev
-- General contact: hello@huma.dev
+- Email: yassine@boumiza.com
 - Postal: [Your registered address]
 
 For data protection authority contacts:

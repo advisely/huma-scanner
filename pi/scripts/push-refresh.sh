@@ -4,9 +4,7 @@
 # IMPORTANT: this does NOT push to the public scanner repo. The public scanner
 # ships only the schema-only example CSVs. The proprietary aggregated corpus
 # (built nightly from LayerZero + Hop + eth-labels + manual sources) lives in
-# a separate private repo so going public on the scanner doesn't leak the moat.
-#
-# See docs/REPO_STRATEGY.md for the public/private split rationale.
+# a separate private repo that is never published.
 #
 # Required:
 #   HUMA_PRIVATE_REPO_DIR=/opt/huma-private    (local clone of the private repo)
@@ -23,7 +21,7 @@ BRANCH="${HUMA_PRIVATE_BRANCH:-main}"
 if [[ ! -d "$PRIVATE_DIR/.git" ]]; then
   echo "[push] ERROR: $PRIVATE_DIR is not a git repo." >&2
   echo "[push] Clone the private corpus repo there first:" >&2
-  echo "         git clone git@github.com:huma-protocol/huma-private.git $PRIVATE_DIR" >&2
+  echo "         git clone <address of your private repository> $PRIVATE_DIR" >&2
   exit 1
 fi
 

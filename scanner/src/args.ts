@@ -18,6 +18,8 @@
 // its flag spec, accepts both `--flag=value` and `--flag value`, and refuses
 // anything it does not recognize.
 
+import { fail } from './ui.js';
+
 export type FlagKind = 'boolean' | 'value';
 
 export interface ArgSpec {
@@ -61,7 +63,7 @@ function editDistance(a: string, b: string): number {
   return prev[b.length]!;
 }
 
-function suggest(unknown: string, known: string[]): string | undefined {
+export function suggest(unknown: string, known: readonly string[]): string | undefined {
   let best: string | undefined;
   let bestD = Number.POSITIVE_INFINITY;
   for (const k of known) {
@@ -85,6 +87,37 @@ function suggest(unknown: string, known: string[]): string | undefined {
  * @throws ArgError on an unknown flag, a value flag with no value, or a value
  *         supplied to a boolean flag.
  */
+/**
+ * What the first CLI token is. Extracted as a pure function so it can be tested
+ * without executing the CLI: `main()` is guarded by an `invokedDirectly` check
+ * and is not reachable from a unit test.
+ *
+ * Before this existed, anything that was not a recognised subcommand fell
+ * through to `scan` and was treated as a CSV path — so `huma verfiy out.json`
+ * tried to READ a file named "verfiy" and printed a Node ENOENT stack trace.
+ * The documented contract (README "Exit codes") is exit 2 for an unknown
+ * subcommand argument.
+ */
+export type FirstArgVerdict =
+  | { kind: 'flag' }
+  | { kind: 'subcommand'; name: string }
+  | { kind: 'path' }
+  | { kind: 'unknown'; suggestion?: string };
+
+export function classifyFirstArg(
+  first: string | undefined,
+  subcommands: readonly string[],
+  fileExists: (path: string) => boolean
+): FirstArgVerdict {
+  // No argument at all, or a flag/stdin sentinel: existing scan handling owns it.
+  if (first === undefined || first.startsWith('-')) return { kind: 'flag' };
+  if (subcommands.includes(first)) return { kind: 'subcommand', name: first };
+  // An existing file is a scan target — `huma ./wallets.csv` shorthand.
+  if (fileExists(first)) return { kind: 'path' };
+  const near = suggest(first, subcommands);
+  return near ? { kind: 'unknown', suggestion: near } : { kind: 'unknown' };
+}
+
 export function parseArgs(argv: string[], spec: ArgSpec): ParsedArgs {
   const known = Object.keys(spec.flags);
   const rest = spec.subcommand && argv[0] === spec.subcommand ? argv.slice(1) : argv;
@@ -109,7 +142,7 @@ export function parseArgs(argv: string[], spec: ArgSpec): ParsedArgs {
     const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
     const inlineValue = eq === -1 ? undefined : arg.slice(eq + 1);
 
-    const kind = spec.flags[name];
+    const kind = Object.hasOwn(spec.flags, name) ? spec.flags[name] : undefined;
     if (!kind) {
       const near = suggest(name, known);
       throw new ArgError(
@@ -140,7 +173,7 @@ export function parseArgs(argv: string[], spec: ArgSpec): ParsedArgs {
     // Space form: consume the next token, but never swallow another flag —
     // `--out --explain` must fail loudly rather than set out="--explain".
     const next = rest[i + 1];
-    if (next === undefined || next.startsWith('--')) {
+    if (!next || next.startsWith('--')) {
       throw new ArgError(
         `--${name} needs a value`,
         `Example: --${name}=<value>  (or: --${name} <value>)`
@@ -151,6 +184,20 @@ export function parseArgs(argv: string[], spec: ArgSpec): ParsedArgs {
   }
 
   return { positional, flags };
+}
+
+/** For the other subcommands: the arguments, or null after telling the user what is wrong. */
+export function readArgs(argv: string[], flags: ArgSpec['flags']): ParsedArgs | null {
+  try {
+    return parseArgs(
+      argv.map((a) => (a === '-h' ? '--help' : a)),
+      { flags }
+    );
+  } catch (err) {
+    if (!(err instanceof ArgError)) throw err;
+    fail(err.message, err.hint);
+    return null;
+  }
 }
 
 /** Flag spec for `huma scan`. Mirrors the --help output in scan.ts. */
@@ -166,7 +213,7 @@ export const SCAN_ARG_SPEC: ArgSpec = {
     quiet: 'boolean',
     'no-resume': 'boolean',
     'keep-state': 'boolean',
-    check: 'boolean',
+    'allow-partial': 'boolean',
     help: 'boolean',
     version: 'boolean',
   },

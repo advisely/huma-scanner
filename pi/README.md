@@ -2,7 +2,7 @@
 
 This directory contains everything you need to turn a Raspberry Pi 5 into a 24/7 corpus accumulator for HUMA. The Pi runs nightly ingest jobs, holds a Postgres of accumulated labels, and exports refreshed `data/sybil-corpus.csv` + `data/exchanges.csv` for the scanner repo.
 
-See `docs/DATA_MINING.md` in the project root for the **why** and the architecture overview. This README is the **how**: concrete setup steps.
+This README covers the setup. The merge step (step 3 of the smoke test) and the source weights it applies are not part of the public repository, so a copy built from the public repository alone can ingest and store labels but cannot export a merged corpus.
 
 ---
 
@@ -39,16 +39,16 @@ sudo apt update && sudo apt upgrade -y
 ### 2. Install dependencies
 
 ```bash
-# Node 20 LTS (from NodeSource — Debian's default node is too old)
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# Node 22, 22.23.2 or later (from NodeSource — Debian's default node is too old)
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs git postgresql postgresql-contrib age
 
 # pnpm globally
-sudo npm install -g pnpm
+sudo npm install -g pnpm@11.22.0
 
 # Verify
-node --version    # v20.x
-pnpm --version    # 9.x or later
+node --version    # v22.23.2 or later
+pnpm --version    # 11.22.0
 psql --version    # 15+
 ```
 
@@ -81,10 +81,12 @@ cd /opt/huma-pi
 # Copy pi/ directory contents here (or git clone the project and symlink)
 
 # Scanner repo — needed for the ingest scripts in scanner/tools/
-sudo mkdir -p /opt/huma-scanner
-sudo chown huma:huma /opt/huma-scanner
+# The scanner is in the scanner/ folder of the repository. The scripts expect it at /opt/huma-scanner.
+sudo mkdir -p /opt/huma-scanner-repo
+sudo chown huma:huma /opt/huma-scanner-repo
+git clone https://github.com/advisely/huma-scanner.git /opt/huma-scanner-repo
+sudo ln -s /opt/huma-scanner-repo/scanner /opt/huma-scanner
 cd /opt/huma-scanner
-git clone https://github.com/huma-protocol/scanner.git .   # adjust to your fork
 pnpm install
 ```
 
@@ -160,8 +162,8 @@ PGPASSFILE=~/.huma/.pgpass psql -h localhost -U huma -d huma_corpus -c "\dt"
 cd /opt/huma-scanner
 pnpm tsx tools/ingest-layerzero.ts --limit=100
 
-# 3. Merge produces output
-pnpm tsx tools/merge-corpus.ts
+# 3. Merge produces output (private repository only)
+pnpm merge-corpus
 ls -la data/sybil-corpus.csv data/exchanges.csv
 
 # 4. Orchestrator runs end-to-end
@@ -182,7 +184,7 @@ tail -50 /var/lib/huma/cron.log
 05:00  git commit + push refreshed data/
 ```
 
-Adjust frequencies in `crontab.example` to match your tolerance for stale data. Daily is fine for the wedge.
+Adjust frequencies in `crontab.example` to match your tolerance for stale data. Daily is enough.
 
 ---
 

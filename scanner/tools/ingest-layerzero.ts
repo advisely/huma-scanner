@@ -22,6 +22,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readArgs } from '../src/args.js';
+import { fail } from '../src/ui.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = resolve(__dirname, '..');
@@ -32,22 +34,42 @@ const OUT_PATH = join(process.cwd(), 'data', 'sybil-corpus.csv');
 const DEFAULT_SOURCE_URL =
   'https://raw.githubusercontent.com/cryptoamy/layerzero_sybil_scan_report/main/layer_zero_sybil_address.csv';
 
-function parseFlags(argv: string[]): {
+const USAGE = `
+  Usage: huma-fetch-corpus [--append] [--limit=<rows>] [--source=<url>]
+
+  Downloads the public list of known sybil wallets to ./data/sybil-corpus.csv and
+  replaces the list that is there. With --append it adds to that list instead.
+`;
+
+interface Flags {
   limit?: number;
   append: boolean;
   source: string;
-} {
-  const out = { append: false, source: DEFAULT_SOURCE_URL } as {
-    limit?: number;
-    append: boolean;
-    source: string;
-  };
-  for (const a of argv) {
-    if (a === '--append') out.append = true;
-    else if (a.startsWith('--limit=')) out.limit = Number.parseInt(a.split('=')[1] ?? '0', 10);
-    else if (a.startsWith('--source=')) out.source = a.slice('--source='.length);
+}
+
+/** Null after telling the user what is wrong. A typo must not replace the list. */
+function readFlags(argv: string[]): Flags | 'help' | null {
+  // `pnpm fetch-corpus -- --append` passes the `--` on.
+  const parsed = readArgs(argv[0] === '--' ? argv.slice(1) : argv, {
+    append: 'boolean',
+    limit: 'value',
+    source: 'value',
+    help: 'boolean',
+  });
+  if (!parsed) return null;
+  const { positional, flags } = parsed;
+  if (flags.help) return 'help';
+  if (positional.length > 0) {
+    fail('huma-fetch-corpus takes no arguments, only options', 'Try huma-fetch-corpus --help');
+    return null;
   }
-  return out;
+  const limit = flags.limit === undefined ? undefined : Number(flags.limit);
+  if (limit !== undefined && !(Number.isInteger(limit) && limit > 0)) {
+    fail('--limit needs a whole number above 0');
+    return null;
+  }
+  const source = typeof flags.source === 'string' ? flags.source : DEFAULT_SOURCE_URL;
+  return { append: flags.append === true, limit, source };
 }
 
 async function fetchCsv(url: string): Promise<string> {
@@ -134,7 +156,15 @@ async function readExistingCorpus(): Promise<Map<string, IngestRow>> {
 }
 
 async function main() {
-  const flags = parseFlags(process.argv.slice(2));
+  const flags = readFlags(process.argv.slice(2));
+  if (flags === 'help') {
+    console.log(USAGE);
+    return;
+  }
+  if (!flags) {
+    process.exitCode = 2;
+    return;
+  }
 
   const csvText = await fetchCsv(flags.source);
   const rows = parseLzCsv(csvText, flags.source, flags.limit);
@@ -159,7 +189,7 @@ async function main() {
 
   await writeFile(OUT_PATH, rowsToCsv(finalRows));
   console.error(`\n✓ Wrote ${finalRows.length.toLocaleString()} entries to ${OUT_PATH}`);
-  console.error('  This file is gitignored — do not commit.');
+  console.error('  Do not commit this file to a public repository.');
 }
 
 main().catch((err) => {

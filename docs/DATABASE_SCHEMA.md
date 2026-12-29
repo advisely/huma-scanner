@@ -1,5 +1,9 @@
 # Database Schema
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 Source of truth for the Postgres schema. Migrations live in `db/migrations/` numbered `0001_*.sql`, `0002_*.sql`, etc.
 
 ## Conventions
@@ -70,7 +74,7 @@ CREATE TABLE user_signals (
   source          TEXT NOT NULL,        -- 'github', 'x', 'google', 'phone', 'worldcoin', 'passport', 'ens', 'fid', 'behavioral'
   signal_type     TEXT NOT NULL,        -- e.g. 'account_age_days', 'commit_count_365d', 'follower_ratio', 'typing_cadence_bucket', 'scroll_rhythm_hash'
   signal_value    NUMERIC,              -- normalized numeric value where possible (bucket index for behavioral)
-  raw_data        JSONB,                -- original payload from source. For source='behavioral', this is hashed/bucketed features ONLY. Raw events must never be stored. See MOAT.md Layer 2.
+  raw_data        JSONB,                -- original payload from source. For source='behavioral', this is hashed/bucketed features ONLY. Raw events must never be stored.
   collected_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at      TIMESTAMPTZ,          -- when this signal is considered stale
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -277,7 +281,7 @@ Operational notes:
 ---
 
 ### `integration_feedback`
-Outcomes flywheel storage (see `MOAT.md` Layer 3). **Append-only.** Powers per-source calibration weights, which are computed offline and never published.
+Outcomes flywheel storage. **Append-only.** Powers per-source calibration weights, which are computed offline and never published.
 
 ```sql
 CREATE TABLE integration_feedback (

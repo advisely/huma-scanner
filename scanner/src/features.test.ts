@@ -10,7 +10,9 @@ import {
   DEFAULT_COMMON_EXIT_TUNING,
   type ProbedWallet,
   computeFeatures,
+  hasNoHistory,
 } from './features.js';
+import { walletKey } from './providers.js';
 
 function makeWallet(address: string, overrides: Partial<ProbedWallet['probe']> = {}): ProbedWallet {
   return {
@@ -35,15 +37,19 @@ const NO_CORPUS: Corpus = {
   chains: new Map([['evm', 1]]),
   has: () => false,
   get: () => undefined,
+  sha256: '',
   isExample: false,
+  feedbackOnly: false,
   feedbackCount: 0,
 };
+
+const key = (address: string) => `ethereum:${address.toLowerCase()}`;
 
 describe('computeFeatures', () => {
   it('returns no penalties for a single isolated wallet', () => {
     const wallets = [makeWallet('0xaaa')];
     const result = computeFeatures(wallets, NO_CORPUS);
-    const f = result.get('0xaaa')!;
+    const f = result.get(key('0xaaa'))!;
 
     expect(f.shared_funder_penalty).toBe(0);
     expect(f.sync_timing_penalty).toBe(0);
@@ -64,14 +70,14 @@ describe('computeFeatures', () => {
     const result = computeFeatures(wallets, NO_CORPUS);
 
     // a1, a2, a3 share a funder → all penalized
-    expect(result.get('0xa1')!.shared_funder_penalty).toBeGreaterThan(0);
-    expect(result.get('0xa1')!.shared_funder_with).toEqual(
+    expect(result.get(key('0xa1'))!.shared_funder_penalty).toBeGreaterThan(0);
+    expect(result.get(key('0xa1'))!.shared_funder_with).toEqual(
       expect.arrayContaining(['0xa2', '0xa3'])
     );
 
     // b1 has a different funder → no penalty
-    expect(result.get('0xb1')!.shared_funder_penalty).toBe(0);
-    expect(result.get('0xb1')!.shared_funder_with).toEqual([]);
+    expect(result.get(key('0xb1'))!.shared_funder_penalty).toBe(0);
+    expect(result.get(key('0xb1'))!.shared_funder_with).toEqual([]);
   });
 
   it('flags sync-timing when wallets share a first-activity bucket (4h window)', () => {
@@ -83,9 +89,9 @@ describe('computeFeatures', () => {
     ];
     const result = computeFeatures(wallets, NO_CORPUS);
 
-    expect(result.get('0xa1')!.sync_timing_penalty).toBeGreaterThan(0);
-    expect(result.get('0xa1')!.sync_timing_with).toContain('0xa2');
-    expect(result.get('0xb1')!.sync_timing_penalty).toBe(0);
+    expect(result.get(key('0xa1'))!.sync_timing_penalty).toBeGreaterThan(0);
+    expect(result.get(key('0xa1'))!.sync_timing_with).toContain('0xa2');
+    expect(result.get(key('0xb1'))!.sync_timing_penalty).toBe(0);
   });
 
   it('flags common-exit when multiple wallets send to the same recipient', () => {
@@ -97,9 +103,11 @@ describe('computeFeatures', () => {
     ];
     const result = computeFeatures(wallets, NO_CORPUS);
 
-    expect(result.get('0xa1')!.common_exit_penalty).toBeGreaterThan(0);
-    expect(result.get('0xa1')!.common_exit_with).toEqual(expect.arrayContaining(['0xa2', '0xa3']));
-    expect(result.get('0xb1')!.common_exit_penalty).toBe(0);
+    expect(result.get(key('0xa1'))!.common_exit_penalty).toBeGreaterThan(0);
+    expect(result.get(key('0xa1'))!.common_exit_with).toEqual(
+      expect.arrayContaining(['0xa2', '0xa3'])
+    );
+    expect(result.get(key('0xb1'))!.common_exit_penalty).toBe(0);
   });
 
   it('fires cluster_overlap direct-hit when wallet is in the corpus (non-example)', () => {
@@ -118,12 +126,14 @@ describe('computeFeatures', () => {
               notes: 'test entry',
             }
           : undefined,
+      sha256: '',
       isExample: false,
+      feedbackOnly: false,
       feedbackCount: 0,
     };
     const wallets = [makeWallet('0xab12', { resolvedAddress: '0xab12' })];
     const result = computeFeatures(wallets, corpus);
-    const f = result.get('0xab12')!;
+    const f = result.get(key('0xab12'))!;
 
     expect(f.cluster_overlap_penalty).toBeGreaterThan(0);
     expect(f.cluster_overlap_hits).toHaveLength(1);
@@ -148,14 +158,16 @@ describe('computeFeatures', () => {
               notes: '',
             }
           : undefined,
+      sha256: '',
       isExample: true, // ← the example placeholder is ignored to avoid noise
+      feedbackOnly: false,
       feedbackCount: 0,
     };
     const wallets = [makeWallet('0xab12', { resolvedAddress: '0xab12' })];
     const result = computeFeatures(wallets, exampleCorpus);
 
-    expect(result.get('0xab12')!.cluster_overlap_penalty).toBe(0);
-    expect(result.get('0xab12')!.cluster_overlap_hits).toHaveLength(0);
+    expect(result.get(key('0xab12'))!.cluster_overlap_penalty).toBe(0);
+    expect(result.get(key('0xab12'))!.cluster_overlap_hits).toHaveLength(0);
   });
 
   it('fires cluster_overlap funder-hit when the funder address is in the corpus', () => {
@@ -168,14 +180,16 @@ describe('computeFeatures', () => {
         addr === '0xfunder'
           ? { address: '0xfunder', chain: 'evm', source: 'layerzero', confidence: 0.85, notes: '' }
           : undefined,
+      sha256: '',
       isExample: false,
+      feedbackOnly: false,
       feedbackCount: 0,
     };
     const wallets = [makeWallet('0xclean', { firstInboundFrom: '0xfunder' })];
     const result = computeFeatures(wallets, corpus);
-    const hits = result.get('0xclean')!.cluster_overlap_hits;
+    const hits = result.get(key('0xclean'))!.cluster_overlap_hits;
     expect(hits.some((h) => h.kind === 'funder')).toBe(true);
-    expect(result.get('0xclean')!.cluster_overlap_penalty).toBeGreaterThan(0);
+    expect(result.get(key('0xclean'))!.cluster_overlap_penalty).toBeGreaterThan(0);
   });
 
   it('fires cluster_overlap exit-hit when an outbound recipient is in the corpus', () => {
@@ -188,12 +202,14 @@ describe('computeFeatures', () => {
         addr === '0xexit'
           ? { address: '0xexit', chain: 'evm', source: 'hop', confidence: 0.9, notes: '' }
           : undefined,
+      sha256: '',
       isExample: false,
+      feedbackOnly: false,
       feedbackCount: 0,
     };
     const wallets = [makeWallet('0xclean', { recentOutboundTo: ['0xexit', '0xunrelated'] })];
     const result = computeFeatures(wallets, corpus);
-    const hits = result.get('0xclean')!.cluster_overlap_hits;
+    const hits = result.get(key('0xclean'))!.cluster_overlap_hits;
     expect(hits.some((h) => h.kind === 'exit')).toBe(true);
   });
 
@@ -208,7 +224,9 @@ describe('computeFeatures', () => {
         inCorpus.has(addr)
           ? { address: addr, chain: 'evm', source: 'layerzero', confidence: 1.0, notes: '' }
           : undefined,
+      sha256: '',
       isExample: false,
+      feedbackOnly: false,
       feedbackCount: 0,
     };
     const wallets = [
@@ -219,8 +237,8 @@ describe('computeFeatures', () => {
       }),
     ];
     const result = computeFeatures(wallets, corpus);
-    expect(result.get('0xab12')!.cluster_overlap_penalty).toBeLessThanOrEqual(25);
-    expect(result.get('0xab12')!.cluster_overlap_hits.length).toBeGreaterThanOrEqual(3);
+    expect(result.get(key('0xab12'))!.cluster_overlap_penalty).toBeLessThanOrEqual(25);
+    expect(result.get(key('0xab12'))!.cluster_overlap_hits.length).toBeGreaterThanOrEqual(3);
   });
 
   it('returns empty result map for empty cohort', () => {
@@ -236,7 +254,7 @@ describe('computeFeatures', () => {
         recentOutboundTo: ['0xexit'],
       }),
     ];
-    const f = computeFeatures(wallets, NO_CORPUS).get('0xalone')!;
+    const f = computeFeatures(wallets, NO_CORPUS).get(key('0xalone'))!;
     expect(f.shared_funder_penalty).toBe(0);
     expect(f.sync_timing_penalty).toBe(0);
     expect(f.common_exit_penalty).toBe(0);
@@ -251,7 +269,7 @@ describe('computeFeatures', () => {
       { ...makeWallet('SolA', { firstInboundFrom: 'shared_origin' }), chain: 'solana' as const },
     ];
     const f = computeFeatures(wallets, NO_CORPUS);
-    expect(f.get('0xa1')!.shared_funder_with).toContain('SolA');
+    expect(f.get(key('0xa1'))!.shared_funder_with).toContain('SolA');
   });
 });
 
@@ -279,7 +297,7 @@ describe('computeFeatures — ubiquitous exit suppression', () => {
     const wallets = cohortAllSharing(40, POPULAR);
     const res = computeFeatures(wallets, NO_CORPUS);
     for (const w of wallets) {
-      expect(res.get(w.address)!.common_exit_penalty).toBe(0);
+      expect(res.get(walletKey(w))!.common_exit_penalty).toBe(0);
     }
   });
 
@@ -290,11 +308,11 @@ describe('computeFeatures — ubiquitous exit suppression', () => {
     wallets.push(makeWallet('0xs1', { recentOutboundTo: [POPULAR, COLLECTOR] }));
     wallets.push(makeWallet('0xs2', { recentOutboundTo: [POPULAR, COLLECTOR] }));
     const res = computeFeatures(wallets, NO_CORPUS);
-    expect(res.get('0xs1')!.common_exit_penalty).toBeGreaterThan(0);
-    expect(res.get('0xs2')!.common_exit_penalty).toBeGreaterThan(0);
-    expect(res.get('0xs1')!.common_exit_with).toContain('0xs2');
+    expect(res.get(key('0xs1'))!.common_exit_penalty).toBeGreaterThan(0);
+    expect(res.get(key('0xs2'))!.common_exit_penalty).toBeGreaterThan(0);
+    expect(res.get(key('0xs1'))!.common_exit_with).toContain('0xs2');
     // A wallet touching only the popular router stays clean.
-    expect(res.get('0xw0')!.common_exit_penalty).toBe(0);
+    expect(res.get(key('0xw0'))!.common_exit_penalty).toBe(0);
   });
 
   it('does not suppress in a small cohort, where share is meaningless', () => {
@@ -302,7 +320,7 @@ describe('computeFeatures — ubiquitous exit suppression', () => {
     // original behavior must be preserved.
     const wallets = cohortAllSharing(4, COLLECTOR);
     const res = computeFeatures(wallets, NO_CORPUS);
-    expect(res.get('0xw0')!.common_exit_penalty).toBeGreaterThan(0);
+    expect(res.get(key('0xw0'))!.common_exit_penalty).toBeGreaterThan(0);
   });
 
   it('suppresses at exactly the 20% share threshold', () => {
@@ -314,7 +332,7 @@ describe('computeFeatures — ubiquitous exit suppression', () => {
       ...Array.from({ length: 80 }, (_, i) => makeWallet(`0xo${i}`)),
     ];
     const res = computeFeatures(wallets, NO_CORPUS);
-    expect(res.get('0xs0')!.common_exit_penalty).toBe(0);
+    expect(res.get(key('0xs0'))!.common_exit_penalty).toBe(0);
   });
 
   it('keeps the penalty just below the threshold', () => {
@@ -326,7 +344,7 @@ describe('computeFeatures — ubiquitous exit suppression', () => {
       ...Array.from({ length: 81 }, (_, i) => makeWallet(`0xo${i}`)),
     ];
     const res = computeFeatures(wallets, NO_CORPUS);
-    expect(res.get('0xs0')!.common_exit_penalty).toBeGreaterThan(0);
+    expect(res.get(key('0xs0'))!.common_exit_penalty).toBeGreaterThan(0);
   });
 
   it('leaves the other three features untouched', () => {
@@ -335,7 +353,7 @@ describe('computeFeatures — ubiquitous exit suppression', () => {
       probe: { ...w.probe, firstInboundFrom: '0xfunder', firstActivityTs: 1_700_000_000 + i },
     }));
     const res = computeFeatures(wallets, NO_CORPUS);
-    const f = res.get('0xw0')!;
+    const f = res.get(key('0xw0'))!;
     expect(f.common_exit_penalty).toBe(0);
     expect(f.shared_funder_penalty).toBeGreaterThan(0);
     expect(f.sync_timing_penalty).toBeGreaterThan(0);
@@ -372,7 +390,7 @@ describe('common_exit — CEX exits are weighted at a quarter of a non-CEX exit'
       makeWallet('0xa', { recentOutboundTo: exits }),
       makeWallet('0xb', { recentOutboundTo: exits }),
     ];
-    return computeFeatures(wallets, NO_CORPUS, exchangeIndex(cexAddrs)).get('0xa')!
+    return computeFeatures(wallets, NO_CORPUS, exchangeIndex(cexAddrs)).get(key('0xa'))!
       .common_exit_penalty;
   }
 
@@ -401,7 +419,9 @@ describe('common_exit — CEX exits are weighted at a quarter of a non-CEX exit'
       makeWallet('0xa', { recentOutboundTo: ['0xcex1', '0xcollector'] }),
       makeWallet('0xb', { recentOutboundTo: ['0xcex1', '0xcollector'] }),
     ];
-    const mixed = computeFeatures(mixedWallets, NO_CORPUS, exchangeIndex(['0xcex1'])).get('0xa')!;
+    const mixed = computeFeatures(mixedWallets, NO_CORPUS, exchangeIndex(['0xcex1'])).get(
+      key('0xa')
+    )!;
     expect(mixed.common_exit_penalty).toBe(Math.round(Math.log2(2) * 4 + Math.log2(2) * 4 * 0.25));
     expect(mixed.evidence.join(' ')).toContain('weighted at 25%');
   });
@@ -416,7 +436,7 @@ describe('common_exit — CEX exits are weighted at a quarter of a non-CEX exit'
       makeWallet('0xa', { recentOutboundTo: ['0xcex1'] }),
       makeWallet('0xb', { recentOutboundTo: ['0xsomethingelse'] }),
     ];
-    const f = computeFeatures(wallets, NO_CORPUS, exchangeIndex(['0xcex1'])).get('0xa')!;
+    const f = computeFeatures(wallets, NO_CORPUS, exchangeIndex(['0xcex1'])).get(key('0xa'))!;
     expect(f.common_exit_penalty).toBe(0);
   });
 
@@ -425,7 +445,7 @@ describe('common_exit — CEX exits are weighted at a quarter of a non-CEX exit'
       makeWallet('0xa', { recentOutboundTo: ['0xcex1'] }),
       makeWallet('0xb', { recentOutboundTo: ['0xcex1'] }),
     ];
-    expect(computeFeatures(wallets, NO_CORPUS).get('0xa')!.common_exit_penalty).toBe(4);
+    expect(computeFeatures(wallets, NO_CORPUS).get(key('0xa'))!.common_exit_penalty).toBe(4);
   });
 });
 
@@ -451,7 +471,7 @@ describe('common_exit tuning', () => {
       NO_CORPUS,
       undefined,
       t ? { ...DEFAULT_COMMON_EXIT_TUNING, ...t } : undefined
-    ).get(addr)!;
+    ).get(key(addr))!;
 
   it('DEFAULT_COMMON_EXIT_TUNING documents the shipped values', () => {
     expect(DEFAULT_COMMON_EXIT_TUNING).toEqual({
@@ -565,14 +585,14 @@ describe('common_exit tuning', () => {
         makeWallet('0xa', { recentOutboundTo: ['0xe', '0xe', '0xe'] }),
         makeWallet('0xb', { recentOutboundTo: ['0xe'] }),
       ];
-      const dup = computeFeatures(ws, NO_CORPUS).get('0xa')!;
+      const dup = computeFeatures(ws, NO_CORPUS).get(key('0xa'))!;
       const clean = computeFeatures(
         [
           makeWallet('0xa', { recentOutboundTo: ['0xe'] }),
           makeWallet('0xb', { recentOutboundTo: ['0xe'] }),
         ],
         NO_CORPUS
-      ).get('0xa')!;
+      ).get(key('0xa'))!;
       expect(dup.common_exit_penalty).toBe(clean.common_exit_penalty);
     });
 
@@ -581,12 +601,12 @@ describe('common_exit tuning', () => {
         makeWallet('0xa', { recentOutboundTo: ['0xa'] }),
         makeWallet('0xb', { recentOutboundTo: ['0xother'] }),
       ];
-      expect(computeFeatures(ws, NO_CORPUS).get('0xa')!.common_exit_penalty).toBe(0);
+      expect(computeFeatures(ws, NO_CORPUS).get(key('0xa'))!.common_exit_penalty).toBe(0);
     });
 
     it('an empty exit list never fires', () => {
       const ws = [makeWallet('0xa'), makeWallet('0xb', { recentOutboundTo: ['0xe'] })];
-      expect(computeFeatures(ws, NO_CORPUS).get('0xa')!.common_exit_penalty).toBe(0);
+      expect(computeFeatures(ws, NO_CORPUS).get(key('0xa'))!.common_exit_penalty).toBe(0);
     });
 
     it('peers never include the wallet itself', () => {
@@ -604,8 +624,8 @@ describe('common_exit tuning', () => {
 // Boundary + reachability cases surfaced by mutation testing. Stryker kept
 // `cohortSize < min` -> `<=` and `span <= 0` -> `false` alive: the first was an
 // untested boundary, the second was unreachable at the shipped tuning. Both are
-// on the path that decides whether a wallet is penalised, so CLAUDE.md lesson #9
-// treats a surviving mutant here as a missing test.
+// on the path that decides whether a wallet is penalised, so a
+// surviving mutant here counts as a missing test.
 describe('common_exit — boundaries found by mutation testing', () => {
   function cohortOfExactly(n: number, exit: string): ProbedWallet[] {
     return Array.from({ length: n }, (_, i) => makeWallet(`0xs${i}`, { recentOutboundTo: [exit] }));
@@ -615,12 +635,12 @@ describe('common_exit — boundaries found by mutation testing', () => {
     // 20 of 20 = 100% >= 20%. At cohortSize === 20 the guard must fall through
     // to the cliff; `<=` would skip suppression and score the whole cohort.
     const f = computeFeatures(cohortOfExactly(20, '0xrouter'), NO_CORPUS);
-    expect(f.get('0xs0')!.common_exit_penalty).toBe(0);
+    expect(f.get(key('0xs0'))!.common_exit_penalty).toBe(0);
   });
 
   it('a cohort one below the minimum does NOT get suppression', () => {
     const f = computeFeatures(cohortOfExactly(19, '0xrouter'), NO_CORPUS);
-    expect(f.get('0xs0')!.common_exit_penalty).toBeGreaterThan(0);
+    expect(f.get(key('0xs0'))!.common_exit_penalty).toBeGreaterThan(0);
   });
 
   it('idf on a 2-wallet cohort with suppression forced on returns full weight, not NaN', () => {
@@ -631,7 +651,7 @@ describe('common_exit — boundaries found by mutation testing', () => {
       idf: true,
       ubiquitousMinCohort: 0,
     });
-    const p = f.get('0xs0')!.common_exit_penalty;
+    const p = f.get(key('0xs0'))!.common_exit_penalty;
     expect(Number.isNaN(p)).toBe(false);
     expect(p).toBe(4);
   });
@@ -642,7 +662,7 @@ describe('common_exit — boundaries found by mutation testing', () => {
       idf: true,
       ubiquitousMinCohort: 0,
     });
-    expect(Number.isNaN(f.get('0xs0')!.common_exit_penalty)).toBe(false);
+    expect(Number.isNaN(f.get(key('0xs0'))!.common_exit_penalty)).toBe(false);
   });
 });
 
@@ -670,7 +690,7 @@ describe('common_exit — evidence lines', () => {
       makeWallet('0xa', { recentOutboundTo: ['0xcollector'] }),
       makeWallet('0xb', { recentOutboundTo: ['0xcollector'] }),
     ];
-    expect(computeFeatures(shared, NO_CORPUS).get('0xa')!.evidence.join(' ')).toContain(
+    expect(computeFeatures(shared, NO_CORPUS).get(key('0xa'))!.evidence.join(' ')).toContain(
       'Shares 1 non-CEX exit recipient(s) with 1 other wallet(s)'
     );
   });
@@ -680,7 +700,9 @@ describe('common_exit — evidence lines', () => {
       makeWallet('0xa', { recentOutboundTo: ['0xcex1'] }),
       makeWallet('0xb', { recentOutboundTo: ['0xcex1'] }),
     ];
-    const ev = computeFeatures(wallets, NO_CORPUS, exchangeIndex(['0xcex1'])).get('0xa')!.evidence;
+    const ev = computeFeatures(wallets, NO_CORPUS, exchangeIndex(['0xcex1'])).get(
+      key('0xa')
+    )!.evidence;
     expect(ev.join(' ')).not.toContain('non-CEX exit recipient');
     expect(ev.join(' ')).toContain('Shares 1 CEX exit recipient(s) (Binance)');
   });
@@ -690,7 +712,9 @@ describe('common_exit — evidence lines', () => {
       makeWallet('0xa', { recentOutboundTo: ['0xcollector'] }),
       makeWallet('0xb', { recentOutboundTo: ['0xcollector'] }),
     ];
-    const ev = computeFeatures(wallets, NO_CORPUS, exchangeIndex(['0xcex1'])).get('0xa')!.evidence;
+    const ev = computeFeatures(wallets, NO_CORPUS, exchangeIndex(['0xcex1'])).get(
+      key('0xa')
+    )!.evidence;
     expect(ev.join(' ')).not.toContain('CEX exit recipient(s) (');
   });
 
@@ -699,7 +723,7 @@ describe('common_exit — evidence lines', () => {
       makeWallet('0xa', { recentOutboundTo: ['0xsolo1'] }),
       makeWallet('0xb', { recentOutboundTo: ['0xsolo2'] }),
     ];
-    const ev = computeFeatures(wallets, NO_CORPUS).get('0xa')!.evidence;
+    const ev = computeFeatures(wallets, NO_CORPUS).get(key('0xa'))!.evidence;
     expect(ev.join(' ')).not.toContain('exit recipient(s)');
     expect(ev).toEqual(['No cohort-level or corpus evidence of sybil patterns in this scan']);
   });
@@ -711,9 +735,90 @@ describe('common_exit — evidence lines', () => {
       makeWallet('0xb', { recentOutboundTo: exits }),
     ];
     const ev = computeFeatures(wallets, NO_CORPUS, exchangeIndex(['0xcex1']))
-      .get('0xa')!
+      .get(key('0xa'))!
       .evidence.join(' ');
     expect(ev).toContain('Shares 1 non-CEX exit recipient(s)');
     expect(ev).toContain('Shares 1 CEX exit recipient(s)');
+  });
+});
+
+describe('one address on two networks', () => {
+  const on = (network: 'base' | 'ethereum', address: string): ProbedWallet => ({
+    address,
+    chain: 'evm',
+    network,
+    probe: {
+      firstInboundFrom: '0xfunder',
+      firstActivityTs: 1_700_000_000,
+      recentOutboundTo: ['0xexit'],
+      txCount: 1,
+      chain: 'evm',
+      resolvedAddress: address,
+      addressType: 'eoa',
+    },
+  });
+
+  it('is never its own peer', () => {
+    const f = computeFeatures([on('base', '0xa'), on('ethereum', '0xa')]);
+    expect([...f.keys()]).toEqual(['base:0xa', 'ethereum:0xa']);
+    for (const w of f.values()) {
+      expect(w).toMatchObject({
+        shared_funder_penalty: 0,
+        sync_timing_penalty: 0,
+        common_exit_penalty: 0,
+        shared_funder_with: [],
+      });
+    }
+  });
+
+  it('is recognised when one row gives a name and the other the address', () => {
+    const named = { ...on('base', '0xa'), address: 'name.eth' };
+    const f = computeFeatures([named, on('ethereum', '0xa')]);
+    for (const w of f.values()) expect(w.shared_funder_with).toEqual([]);
+  });
+
+  it('counts as one peer for the others', () => {
+    const f = computeFeatures([on('base', '0xa'), on('ethereum', '0xa'), on('base', '0xb')]);
+    const b = f.get('base:0xb')!;
+    expect(b.shared_funder_with).toEqual(['0xa']);
+    expect(b.sync_timing_with).toEqual(['0xa']);
+    expect(b.common_exit_with).toEqual(['0xa']);
+    expect(b.shared_funder_penalty).toBe(5); // log2(1 peer + 1) * 5
+  });
+});
+
+it('stays fast when most of a large list shares its exits', () => {
+  const exits = Array.from({ length: 20 }, (_, i) => `0xe${i}`);
+  const wallets = Array.from({ length: 4000 }, (_, i) =>
+    makeWallet(`0x${i}`, { recentOutboundTo: exits, firstInboundFrom: null, firstActivityTs: null })
+  );
+  const start = performance.now();
+  computeFeatures(wallets);
+  // About 0.1 s. Building a list of peers for every wallet and exit took over 20 s.
+  expect(performance.now() - start).toBeLessThan(2000);
+});
+
+describe('wallets without activity', () => {
+  const empty = { txCount: 0, firstActivityTs: null, recentOutboundTo: [] };
+
+  it('get an evidence line that names the network, and no penalty', () => {
+    const w = { ...makeWallet('0xa', empty), network: 'base' as const };
+    const f = computeFeatures([w, makeWallet('0xb')]).get('base:0xa')!;
+    expect(f.evidence.join()).toMatch(/No activity on base.*chain/);
+    expect(f).toMatchObject({ shared_funder_penalty: 0, sync_timing_penalty: 0 });
+  });
+
+  it.each([
+    ['sent something', { txCount: 1, firstActivityTs: null }],
+    ['received something', { txCount: 0, firstActivityTs: 1_700_000_000 }],
+  ])('a wallet that only %s has a history', (_name, probe) => {
+    const w = makeWallet('0xa', probe);
+    expect(hasNoHistory(w)).toBe(false);
+    expect(computeFeatures([w]).get(key('0xa'))!.evidence.join()).not.toContain('No activity');
+  });
+
+  it('a contract is not counted', () => {
+    expect(hasNoHistory(makeWallet('0xa', empty))).toBe(true);
+    expect(hasNoHistory(makeWallet('0xa', { ...empty, addressType: 'contract' }))).toBe(false);
   });
 });

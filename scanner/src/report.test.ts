@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { renderJson, renderMarkdown } from './report.js';
-import type { ScoredWallet, SignedReport } from './score-and-sign.js';
+import { DEFAULT_THRESHOLDS, type ScoredWallet, type SignedReport } from './score-and-sign.js';
 
 function makeWallet(overrides: Partial<ScoredWallet> = {}): ScoredWallet {
   return {
@@ -36,6 +36,7 @@ function makeReport(wallets: ScoredWallet[]): SignedReport {
     algorithm_version: 'v0.1-poc',
     scanned_at: '2026-05-16T00:00:00Z',
     cohort_size: wallets.length,
+    thresholds: DEFAULT_THRESHOLDS,
     wallets,
     public_key_id: 'huma_pk_test',
     signature: 'ed25519:fake-sig-for-test',
@@ -55,9 +56,9 @@ describe('renderMarkdown', () => {
   it('correctly bucketizes wallets in the executive summary', () => {
     const md = renderMarkdown(
       makeReport([
-        makeWallet({ address: '0xa', score: 10 }),
-        makeWallet({ address: '0xb', score: 45 }),
-        makeWallet({ address: '0xc', score: 75 }),
+        makeWallet({ address: '0xa', score: 50, recommended_action: 'exclude' }),
+        makeWallet({ address: '0xb', score: 70, recommended_action: 'review' }),
+        makeWallet({ address: '0xc', score: 100, recommended_action: 'accept' }),
         makeWallet({
           address: '0xd',
           score: 0,
@@ -67,8 +68,84 @@ describe('renderMarkdown', () => {
       ])
     );
     expect(md).toMatch(/🤖 Contract address \(exclude\) \| 1/);
-    expect(md).toMatch(/🟡 Review \(30–59\) \| 1/);
-    expect(md).toMatch(/🟢 Clean \(≥ 60\) \| 1/);
+    expect(md).toMatch(/🔴 High risk \(score below 60\) \| 1/);
+    expect(md).toMatch(/🟡 Review \(score 60 to below 80\) \| 1/);
+    expect(md).toMatch(/🟢 Clean \(score 80 or more\) \| 1/);
+    expect(md).toContain('🔴 **50**');
+    expect(md).toContain('🟡 **70**');
+  });
+
+  it('prints the bands the scan used, not the defaults', () => {
+    const md = renderMarkdown({
+      ...makeReport([makeWallet()]),
+      thresholds: { high: 35, clean: 65 },
+    });
+    expect(md).toContain('score below 35');
+    expect(md).toContain('score 65 or more');
+    expect(md).not.toMatch(/\b(30|60|80)\b/);
+  });
+
+  it('shows a banner for a partial scan and for chains without labels', () => {
+    const md = renderMarkdown({
+      ...makeReport([makeWallet()]),
+      partial: true,
+      dropped_wallets: 1,
+      input_size: 2,
+      unlabeled_chains: ['solana'],
+    });
+    expect(md.indexOf('1 of 2 wallets')).toBeGreaterThan(-1);
+    expect(md.indexOf('1 of 2 wallets')).toBeLessThan(md.indexOf('## Executive summary'));
+    expect(md).toMatch(/solana.*3 of 4/);
+    expect(renderMarkdown(makeReport([makeWallet()]))).not.toContain('⚠');
+  });
+
+  it('tells the reader how to check it, without naming an API that does not exist', () => {
+    const md = renderMarkdown(makeReport([makeWallet()]));
+    expect(md).toContain('huma verify');
+    expect(md).toContain('separate channel');
+    expect(md).not.toContain('/v1/verify');
+  });
+
+  it('shows a name as text in the heading too', () => {
+    expect(renderMarkdown(makeReport([makeWallet({ address: 'www.evil.com' })]))).not.toMatch(
+      /^#.*www\./m
+    );
+  });
+
+  it('states the network, the corpus and the signer', () => {
+    const md = renderMarkdown({
+      ...makeReport([makeWallet({ network: 'base', resolved_address: '0xbehind' })]),
+      corpus: { sha256: 'abcdef0123456789'.repeat(4), entries: 25836, placeholder: false },
+    });
+    expect(md).toContain('**Public key id:** `huma_pk_test`');
+    expect(md).toContain('| base |');
+    expect(md).toContain('- **Chain:** base');
+    expect(md).toContain('- **Resolved address:** 0xbehind');
+    expect(md).toContain('**Sybil labels:** 25,836 entries (sha256 `abcdef012345`)');
+  });
+
+  it('shows text from the list and the corpus as text', () => {
+    const nasty = 'a | b\n# title `c` [d](http://e) <b>';
+    const md = renderMarkdown({
+      ...makeReport([
+        makeWallet({
+          label: nasty,
+          features: {
+            ...makeWallet().features,
+            evidence: [nasty],
+            cluster_overlap_hits: [
+              { kind: 'direct', address: '0xab', source: nasty, confidence: 1, notes: nasty },
+            ],
+          },
+        }),
+      ]),
+      duplicates_removed: 4,
+    });
+    const shown = 'a \\| b # title \\`c\\` \\[d\\](http&#58;//e) &lt;b&gt;';
+    // Label twice, evidence, corpus source and corpus notes.
+    expect(md.split(shown)).toHaveLength(6);
+    expect(md).not.toMatch(/^# title|<b>/m);
+    expect(md).toContain('**Duplicate rows removed:** 4');
   });
 
   it('renders 🤖 badge for contract addresses (not 🔴)', () => {

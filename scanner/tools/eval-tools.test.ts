@@ -1,5 +1,5 @@
-// Eval tooling tests — happy + non-happy paths for the GO_NO_GO measurement code.
-// The metrics here feed the K1/K2 kill criteria, so correctness is load-bearing.
+// Eval tooling tests — happy + non-happy paths for the measurement code.
+// Published accuracy figures come from here, so correctness is load-bearing.
 
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Compute the GO_NO_GO eval metrics (Track A, week 2) from a signed scan report
+// Compute the eval metrics from a signed scan report
 // over eval-all.csv. Pure local math — no RPC calls, runs in seconds.
 //
 // Inputs:
 //   --report=<path>   signed scan JSON (out/eval-all.json)
 //   --labels=<path>   eval-all.csv (address,chain,label)
-//   --threshold=<n>   "exclude if score < T" (default 30, per GO_NO_GO K2)
+//   --threshold=<n>   "exclude if score < T" (default 30)
 //
 // Outputs:
 //   ROC-AUC (Mann-Whitney), FPR/FNR at threshold, calibration bins,
@@ -158,7 +158,7 @@ function main() {
 
   // Sweep mode: tabulate the operating point across thresholds. The score ranks
   // well (high AUC); choosing WHERE to cut is a product decision — this table is
-  // the input to that decision (GO_NO_GO week-3 iteration).
+  // the input to that decision.
   if (args.sweep) {
     console.log(`\n═══ threshold sweep (n=${rows.length}, AUC ${auc.toFixed(4)}) ═══`);
     console.log('   T   FPR     FNR     tp    fn    fp    tn');
@@ -241,8 +241,8 @@ function main() {
     );
   }
   console.log(`  n = ${rows.length} (${tp + fn} sybil / ${fp + tn} clean)`);
-  console.log(`  ROC-AUC          ${auc.toFixed(4)}   (S1 ≥ 0.75 / K1 < 0.70 after 2 iterations)`);
-  console.log(`  FPR @ score<${args.threshold}   ${(fpr * 100).toFixed(2)}%  (K2 kill > 10%)`);
+  console.log(`  ROC-AUC          ${auc.toFixed(4)}   (target ≥ 0.75, unusable < 0.70)`);
+  console.log(`  FPR @ score<${args.threshold}   ${(fpr * 100).toFixed(2)}%  (limit 10%)`);
   console.log(`  FNR @ score<${args.threshold}   ${(fnr * 100).toFixed(2)}%`);
   console.log(`  confusion        tp=${tp} fn=${fn} fp=${fp} tn=${tn}`);
   console.log('\n  calibration (sybil rate per score decile):');

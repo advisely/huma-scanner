@@ -1,43 +1,62 @@
 // Markdown report renderer — the artifact we hand to pilot customers.
 
-import type { ScoredWallet, SignedReport } from './score-and-sign.js';
+import {
+  type Band,
+  CAVEATS,
+  HOW_TO_VERIFY,
+  bandOf,
+  bandRanges,
+  corpusLine,
+  groupByBand,
+  reportWarnings,
+} from './bands.js';
+import type { SignedReport } from './score-and-sign.js';
+import { markdown } from './text.js';
+
+const BADGE: Record<Band, string> = { contract: '🤖', high: '🔴', review: '🟡', clean: '🟢' };
 
 export function renderMarkdown(signed: SignedReport): string {
   const sorted = [...signed.wallets].sort((a, b) => a.score - b.score);
-  const high = sorted.filter((w) => w.score < 30);
-  const mid = sorted.filter((w) => w.score >= 30 && w.score < 60);
-  const clean = sorted.filter((w) => w.score >= 60);
+  const bands = groupByBand(sorted);
+  const ranges = bandRanges(signed.thresholds);
 
   const lines: string[] = [];
   lines.push('# HUMA Sybil-Risk Scan Report');
   lines.push('');
   lines.push(`**Scanned at:** ${signed.scanned_at}`);
   lines.push(`**Cohort size:** ${signed.cohort_size} wallets`);
+  if (signed.duplicates_removed) {
+    lines.push(`**Duplicate rows removed:** ${signed.duplicates_removed}`);
+  }
   lines.push(`**Algorithm version:** \`${signed.algorithm_version}\``);
+  const corpus = corpusLine(signed);
+  if (corpus) {
+    lines.push(`**Sybil labels:** ${corpus.entries} (sha256 \`${markdown(corpus.hash)}\`)`);
+  }
   lines.push(`**Public key id:** \`${signed.public_key_id}\``);
   lines.push(`**Signature:** \`${signed.signature.slice(0, 40)}…\``);
   lines.push('');
+  for (const warning of reportWarnings(signed)) {
+    lines.push(`> ⚠ **${warning}**`);
+    lines.push('');
+  }
   lines.push('---');
   lines.push('');
-
-  const contracts = sorted.filter((w) => w.address_type === 'contract');
 
   lines.push('## Executive summary');
   lines.push('');
   lines.push('| Segment | Count | Wallets |');
   lines.push('|---|---|---|');
-  lines.push(
-    `| 🤖 Contract address (exclude) | ${contracts.length} | ${contracts.length ? 'See table below' : '—'} |`
-  );
-  lines.push(
-    `| 🔴 High risk (score < 30, EOAs) | ${high.length - contracts.length} | ${high.length - contracts.length ? 'See table below' : '—'} |`
-  );
-  lines.push(`| 🟡 Review (30–59) | ${mid.length} | ${mid.length ? 'See table below' : '—'} |`);
-  lines.push(`| 🟢 Clean (≥ 60) | ${clean.length} | ${clean.length ? 'See table below' : '—'} |`);
+  const row = (name: string, count: number) =>
+    lines.push(`| ${name} | ${count} | ${count ? 'See table below' : '—'} |`);
+  row(`${BADGE.contract} Contract address (exclude)`, bands.contract.length);
+  row(`${BADGE.high} High risk (${ranges.high})`, bands.high.length);
+  row(`${BADGE.review} Review (${ranges.review})`, bands.review.length);
+  row(`${BADGE.clean} Clean (${ranges.clean})`, bands.clean.length);
   lines.push('');
 
   lines.push(
-    '**Recommended threshold:** exclude < 30 · review 30–59 · accept ≥ 60. Adjust based on your false-positive tolerance.'
+    `**Bands used:** exclude: ${ranges.high} · review: ${ranges.review} · accept: ${ranges.clean}. Adjust to your false-positive tolerance.`
   );
   lines.push('');
   lines.push(
@@ -53,7 +72,7 @@ export function renderMarkdown(signed: SignedReport): string {
   lines.push('|---:|---:|---|---|---|---:|---:|');
   for (const w of sorted) {
     lines.push(
-      `| ${badge(w.score, w.address_type)} **${w.score}** | ${w.confidence.toFixed(2)} | ${w.chain} | \`${short(w.address)}\` | ${w.label ?? '—'} | ${w.age_days ?? '—'} | ${w.tx_count} |`
+      `| ${BADGE[bandOf(w)]} **${w.score}** | ${w.confidence.toFixed(2)} | ${markdown(w.network ?? w.chain)} | \`${short(w.address)}\` | ${w.label ? markdown(w.label) : '—'} | ${w.age_days ?? '—'} | ${w.tx_count} |`
     );
   }
   lines.push('');
@@ -64,17 +83,18 @@ export function renderMarkdown(signed: SignedReport): string {
   lines.push('');
   for (const w of sorted) {
     lines.push(
-      `### ${badge(w.score, w.address_type)} ${short(w.address)} · score ${w.score} · confidence ${w.confidence.toFixed(2)}`
+      `### ${BADGE[bandOf(w)]} ${markdown(short(w.address))} · score ${w.score} · confidence ${w.confidence.toFixed(2)}`
     );
     lines.push('');
-    lines.push(`- **Chain:** ${w.chain}`);
+    if (w.resolved_address) lines.push(`- **Resolved address:** ${markdown(w.resolved_address)}`);
+    lines.push(`- **Chain:** ${markdown(w.network ?? w.chain)}`);
     lines.push(`- **Full address:** \`${w.address}\``);
-    if (w.label) lines.push(`- **Label:** ${w.label}`);
+    if (w.label) lines.push(`- **Label:** ${markdown(w.label)}`);
     if (w.age_days !== null) lines.push(`- **Age:** ${w.age_days} days`);
     lines.push(`- **Tx count (probed):** ${w.tx_count}`);
     lines.push('');
     lines.push('**Cohort evidence:**');
-    for (const e of w.features.evidence) lines.push(`- ${e}`);
+    for (const e of w.features.evidence) lines.push(`- ${markdown(e)}`);
     if (w.features.shared_funder_with.length) {
       lines.push(
         `  - Shared funder with: ${w.features.shared_funder_with.map((a) => `\`${short(a)}\``).join(', ')}`
@@ -95,9 +115,9 @@ export function renderMarkdown(signed: SignedReport): string {
       for (const h of w.features.cluster_overlap_hits.slice(0, 8)) {
         const tag =
           h.kind === 'direct' ? '🎯 direct' : h.kind === 'funder' ? '↑ via funder' : '↓ via exit';
-        const note = h.notes ? ` — ${h.notes}` : '';
+        const note = h.notes ? ` — ${markdown(h.notes)}` : '';
         lines.push(
-          `    - ${tag}: \`${short(h.address)}\` · source=${h.source} · conf=${h.confidence.toFixed(2)}${note}`
+          `    - ${tag}: \`${short(h.address)}\` · source=${markdown(h.source)} · conf=${h.confidence.toFixed(2)}${note}`
         );
       }
     }
@@ -117,31 +137,14 @@ export function renderMarkdown(signed: SignedReport): string {
 
   lines.push('## Verifying this report');
   lines.push('');
-  lines.push(
-    'This report is Ed25519-signed. Verify the signature against the public key registered at `huma_pk_poc_local` (POC stage — production keys ship via `/v1/verify`).'
-  );
-  lines.push('');
-  lines.push('Use `verifyReport()` from `scanner/src/score-and-sign.ts`.');
+  lines.push(HOW_TO_VERIFY);
   lines.push('');
   lines.push('## Caveats');
   lines.push('');
-  lines.push(
-    '- **Scanner v0.2.** Four cohort features active: shared funder, sync timing, common exit, **cluster overlap** (against the labeled-sybil corpus). Gas-pattern similarity and quest-completion timing are planned for Phase 2.'
-  );
-  lines.push(
-    '- Scores are **cohort-relative**. A wallet that scores clean in this scan may flag in a larger cohort where its peers become visible.'
-  );
-  lines.push('- Free-tier RPC limits cap probe depth. Recent activity is sampled, not exhaustive.');
+  for (const caveat of CAVEATS) lines.push(`- ${caveat}`);
   lines.push('');
 
   return lines.join('\n');
-}
-
-function badge(score: number, addressType?: string): string {
-  if (addressType === 'contract') return '🤖';
-  if (score >= 60) return '🟢';
-  if (score >= 30) return '🟡';
-  return '🔴';
 }
 
 function short(addr: string): string {

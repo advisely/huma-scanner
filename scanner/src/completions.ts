@@ -8,9 +8,11 @@
 // We keep this dead-simple and hand-rolled — no completion framework dep. The
 // surface to complete is small enough that this stays under 100 lines per shell.
 
+import { readArgs } from './args.js';
+import { DEFAULT_THRESHOLDS } from './score-and-sign.js';
 import { c, fail } from './ui.js';
 
-const SUBCOMMANDS = [
+export const SUBCOMMANDS = [
   'init',
   'scan',
   'verify',
@@ -29,6 +31,7 @@ const SCAN_FLAGS = [
   '--quiet',
   '--explain',
   '--no-resume',
+  '--allow-partial',
   '--help',
 ];
 
@@ -107,7 +110,7 @@ _huma() {
     'diff:Compare two signed reports — band changes + added/removed'
     'feedback:Append post-scan outcomes — feeds the flywheel'
     'doctor:Env health check (API keys, RPC reach, corpus, signing key)'
-    'update:Check GitHub for a newer version'
+    'update:Check npm for a newer version'
     'completions:Emit shell completion script'
   )
 
@@ -124,12 +127,13 @@ _huma() {
         scan)
           _arguments \\
             '--out=[output basename]:path:_files' \\
-            '--threshold=[exclude band threshold]:N' \\
-            '--thresholds=[both bands as H:C]:H:C' \\
+            '--threshold=[exclude band threshold (default ${DEFAULT_THRESHOLDS.high})]:N' \\
+            '--thresholds=[both bands as H:C (default ${DEFAULT_THRESHOLDS.high}:${DEFAULT_THRESHOLDS.clean})]:H:C' \\
             '--verbosity=[off|short|explanatory]:mode:(off short explanatory)' \\
             '--quiet[suppress output]' \\
             '--explain[per-wallet plain-English notes]' \\
             '--no-resume[ignore prior scan-state, start fresh]' \\
+            '--allow-partial[sign a report without the wallets that failed]' \\
             '*:csv file:_files -g "*.csv"'
           ;;
         verify)
@@ -186,12 +190,13 @@ complete -c huma -n "__fish_use_subcommand" -a "completions" -d "Emit shell comp
 
 # ── scan flags ──
 complete -c huma -n "__fish_seen_subcommand_from scan" -l out -d "output basename" -r
-complete -c huma -n "__fish_seen_subcommand_from scan" -l threshold -d "exclude-band threshold (default 30)"
-complete -c huma -n "__fish_seen_subcommand_from scan" -l thresholds -d "H:C bands (default 30:60)"
+complete -c huma -n "__fish_seen_subcommand_from scan" -l threshold -d "exclude-band threshold (default ${DEFAULT_THRESHOLDS.high})"
+complete -c huma -n "__fish_seen_subcommand_from scan" -l thresholds -d "H:C bands (default ${DEFAULT_THRESHOLDS.high}:${DEFAULT_THRESHOLDS.clean})"
 complete -c huma -n "__fish_seen_subcommand_from scan" -l verbosity -d "off|short|explanatory" -xa "off short explanatory"
 complete -c huma -n "__fish_seen_subcommand_from scan" -l quiet -d "suppress output"
 complete -c huma -n "__fish_seen_subcommand_from scan" -l explain -d "per-wallet notes"
 complete -c huma -n "__fish_seen_subcommand_from scan" -l no-resume -d "ignore prior scan-state"
+complete -c huma -n "__fish_seen_subcommand_from scan" -l allow-partial -d "sign a report without the wallets that failed"
 
 # ── verify flags ──
 complete -c huma -n "__fish_seen_subcommand_from verify" -l public-key -d "base64 public key override"
@@ -218,7 +223,9 @@ complete -c huma -n "__fish_seen_subcommand_from completions" -xa "bash zsh fish
 }
 
 export async function runCompletions(args: string[]): Promise<number> {
-  if (args.includes('--help') || args.includes('-h')) {
+  const parsed = readArgs(args, { help: 'boolean' });
+  if (!parsed) return 2;
+  if (parsed.flags.help) {
     process.stdout.write(`
   ${c.bold(c.pulseBright('huma completions'))}  ${c.dim(c.text3('emit a shell completion script'))}
 
@@ -227,14 +234,15 @@ export async function runCompletions(args: string[]): Promise<number> {
 
   ${c.bold(c.pulseBright('INSTALL'))}
     ${c.text2('bash')}: ${c.text3('huma completions bash > /etc/bash_completion.d/huma')}
-    ${c.text2('zsh')} : ${c.text3('huma completions zsh > "\${fpath[1]}/_huma" && exec zsh')}
+    ${c.text2('zsh')} : ${c.text3('huma completions zsh > "${fpath[1]}/_huma" && exec zsh')}
     ${c.text2('fish')}: ${c.text3('huma completions fish > ~/.config/fish/completions/huma.fish')}
 
 `);
     return 0;
   }
 
-  const shell = (args[0] ?? '').toLowerCase();
+  const [name, ...more] = parsed.positional;
+  const shell = more.length > 0 ? '' : (name ?? '').toLowerCase();
   if (shell === 'bash') {
     process.stdout.write(bashScript());
     return 0;
@@ -248,7 +256,7 @@ export async function runCompletions(args: string[]): Promise<number> {
     return 0;
   }
   fail(
-    'Specify a shell',
+    'Specify one shell',
     'Usage: huma completions <bash|zsh|fish>  (try `huma completions --help`)'
   );
   return 2;

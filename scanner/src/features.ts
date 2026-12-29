@@ -7,7 +7,7 @@
 
 import type { Corpus, CorpusEntry } from './corpus.js';
 import type { ExchangeIndex } from './exchanges.js';
-import type { ActivityProbe, WalletNetwork } from './providers.js';
+import { type ActivityProbe, type WalletNetwork, networkOf, walletKey } from './providers.js';
 
 export interface WalletInput {
   address: string;
@@ -130,6 +130,33 @@ function exitOverlapCurve(n: number): number {
   return Math.log2(n + 1) * 4;
 }
 
+/** Resolved address → the address as the list writes it. */
+type Holders = Map<string, string>;
+
+function addHolder<K>(index: Map<K, Holders>, key: K, w: ProbedWallet): void {
+  const holders = index.get(key) ?? new Map<string, string>();
+  if (!holders.has(w.probe.resolvedAddress)) holders.set(w.probe.resolvedAddress, w.address);
+  index.set(key, holders);
+}
+
+/** Everyone but the wallet itself. One address on two networks is one peer, never its own. */
+function peersOf(holders: Holders | undefined, w: ProbedWallet): string[] {
+  return [...(holders ?? [])]
+    .filter(([resolved]) => resolved !== w.probe.resolvedAddress)
+    .map(([, address]) => address);
+}
+
+/** Nothing sent and nothing received: often a list that names the wrong network. */
+export function hasNoHistory({ probe }: ProbedWallet): boolean {
+  return (
+    probe.addressType !== 'contract' &&
+    probe.txCount === 0 &&
+    probe.firstActivityTs === null &&
+    probe.recentOutboundTo.length === 0
+  );
+}
+
+/** Features per wallet, keyed by `walletKey`. */
 export function computeFeatures(
   wallets: ProbedWallet[],
   corpus?: Corpus,
@@ -139,37 +166,24 @@ export function computeFeatures(
   const out = new Map<string, FeatureScores>();
 
   // ── Shared-funder index ──
-  const funderToWallets = new Map<string, string[]>();
+  const funderToWallets = new Map<string, Holders>();
   for (const w of wallets) {
     const f = w.probe.firstInboundFrom;
-    if (!f) continue;
-    const arr = funderToWallets.get(f) ?? [];
-    arr.push(w.address);
-    funderToWallets.set(f, arr);
+    if (f) addHolder(funderToWallets, f, w);
   }
 
   // ── Sync-timing buckets ──
-  const timingBuckets = new Map<number, string[]>();
+  const timingBuckets = new Map<number, Holders>();
   for (const w of wallets) {
     const t = w.probe.firstActivityTs;
-    if (!t) continue;
-    const bucket = Math.floor(t / SYNC_WINDOW_SECONDS);
-    const arr = timingBuckets.get(bucket) ?? [];
-    arr.push(w.address);
-    timingBuckets.set(bucket, arr);
+    if (t) addHolder(timingBuckets, Math.floor(t / SYNC_WINDOW_SECONDS), w);
   }
 
   // ── Common-exit index ──
-  // Sets, not arrays: document frequency must count distinct WALLETS. Both
-  // providers already return a distinct recipient list, so this is defensive —
-  // but a duplicate would silently inflate df and mis-weight the destination.
-  const exitToWallets = new Map<string, Set<string>>();
+  // Document frequency counts distinct WALLETS, which is what Holders holds.
+  const exitToWallets = new Map<string, Holders>();
   for (const w of wallets) {
-    for (const r of new Set(w.probe.recentOutboundTo)) {
-      const set = exitToWallets.get(r) ?? new Set<string>();
-      set.add(w.address);
-      exitToWallets.set(r, set);
-    }
+    for (const r of w.probe.recentOutboundTo) addHolder(exitToWallets, r, w);
   }
 
   // ── Per-wallet score ──
@@ -196,9 +210,7 @@ export function computeFeatures(
           `Funded by ${exchangeHit.exchange} (${exchangeHit.walletType}) — shared_funder penalty suppressed (retail-grade signal)`
         );
       } else {
-        const peers = (funderToWallets.get(w.probe.firstInboundFrom) ?? []).filter(
-          (a) => a !== w.address
-        );
+        const peers = peersOf(funderToWallets.get(w.probe.firstInboundFrom), w);
         if (peers.length > 0) {
           // Penalty scales with peer count, capped at 15. log-style growth so 2 peers is
           // noticeable, 10 peers near max, 50+ saturated.
@@ -213,7 +225,7 @@ export function computeFeatures(
 
     if (w.probe.firstActivityTs) {
       const bucket = Math.floor(w.probe.firstActivityTs / SYNC_WINDOW_SECONDS);
-      const peers = (timingBuckets.get(bucket) ?? []).filter((a) => a !== w.address);
+      const peers = peersOf(timingBuckets.get(bucket), w);
       if (peers.length > 0) {
         syncTimingPenalty = Math.min(15, Math.round(Math.log2(peers.length + 1) * 5));
         syncTimingWith = peers.slice(0, 10);
@@ -240,8 +252,8 @@ export function computeFeatures(
     for (const r of new Set(w.probe.recentOutboundTo)) {
       const holders = exitToWallets.get(r);
       if (!holders) continue;
-      const peers = holders.has(w.address) ? holders.size - 1 : holders.size;
-      if (peers < tuning.minPeers) continue;
+      // Everyone but the wallet itself. Counted, not listed: a popular exit has thousands.
+      if (holders.size - 1 < tuning.minPeers) continue;
 
       const weight = exitWeight(holders.size, wallets.length, tuning);
       if (weight <= 0) {
@@ -258,7 +270,9 @@ export function computeFeatures(
         exitOverlapCount++;
         exitOverlapWeight += weight;
       }
-      for (const m of holders) if (m !== w.address) exitPeerSet.add(m);
+      for (const [resolved, address] of holders) {
+        if (resolved !== w.probe.resolvedAddress) exitPeerSet.add(address);
+      }
     }
 
     // A single shared destination is the thinnest evidence the feature can
@@ -292,7 +306,7 @@ export function computeFeatures(
       );
     }
 
-    // ── Corpus overlap (the moat-relevant feature) ──
+    // ── Corpus overlap ──
     if (corpus && corpus.size > 0 && !corpus.isExample) {
       // Direct hit: the wallet itself is in the labeled corpus.
       const directHit = corpus.get(w.probe.resolvedAddress);
@@ -354,8 +368,13 @@ export function computeFeatures(
     if (ev.length === 0) {
       ev.push('No cohort-level or corpus evidence of sybil patterns in this scan');
     }
+    if (hasNoHistory(w)) {
+      ev.push(
+        `No activity on ${networkOf(w)} that we could see, so there was too little to compare. If that is unexpected, check the chain given in the list.`
+      );
+    }
 
-    out.set(w.address, {
+    out.set(walletKey(w), {
       shared_funder_penalty: sharedFunderPenalty,
       sync_timing_penalty: syncTimingPenalty,
       common_exit_penalty: commonExitPenalty,

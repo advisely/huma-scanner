@@ -1,10 +1,14 @@
 # Support Playbook
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 How you handle support as a solo founder. The goal: every user feels heard, no ticket sits longer than 24 hours.
 
 ## Channels (Ordered by Priority)
 
-1. **Email** (support@huma.dev) — primary
+1. **Email** (yassine@boumiza.com) — primary
 2. **X DMs** — secondary, treat like email
 3. **Farcaster DMs** — secondary
 4. **Discord/Telegram** — community-driven, you spot-check
@@ -189,7 +193,7 @@ Stop responding directly. Reply once:
 
 ```
 "Thanks for getting in touch. So I can address this properly, please
-send any formal claims to legal@huma.dev. I'll route it appropriately."
+send any formal claims to yassine@boumiza.com. I'll route it appropriately."
 ```
 
 Then forward to your lawyer (when you have one) or, until you do, your trusted advisor. Don't reply substantively without legal review.

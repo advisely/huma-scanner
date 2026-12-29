@@ -1,5 +1,9 @@
 # FAQ
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 Public-facing FAQ. Lives at huma.dev/faq and also embedded in the landing page.
 
 Keep answers tight. Long answers go in dedicated docs/blog posts; FAQ should be skimmable.
@@ -60,7 +64,7 @@ Supabase databases in the US (default) or EU (Enterprise option). Encrypted at r
 
 ### Is the code open source?
 
-The scoring algorithm and Chrome extension are open source (Apache 2.0 and MIT respectively). The full backend is source-available under BSL-1.1 — moves to full open source after we hit a maturity milestone.
+The source of the scanner is public under the Business Source License 1.1: you may use it for your own lists, in production too, but not offer it to others as a scoring service. On 2030-01-01 it becomes Apache 2.0. The verification library `@huma-protocol/sdk` is open source under Apache 2.0.
 
 ---
 
@@ -117,7 +121,7 @@ You can sign in with email + magic link, but you'll need to connect at least one
 
 ### What if my OAuth provider account is compromised?
 
-Disconnect it from your HUMA dashboard immediately. Your HUMA score will adjust. Reconnect a verified one when ready. Email support@huma.dev if you need urgent help.
+Disconnect it from your HUMA dashboard immediately. Your HUMA score will adjust. Reconnect a verified one when ready. Email yassine@boumiza.com if you need urgent help.
 
 ### Can I change my primary handle?
 
@@ -152,7 +156,7 @@ That said, no system is uncheatable. We aim for "expensive enough to cheat that 
 
 ### How often is the algorithm updated?
 
-We version it (currently v0.1). Major changes bump the version. We don't change v0.1 silently — that would be unfair to existing integrations. Changelog: huma.dev/changelog/scoring
+We version it (the scanner is at `wallet-graph-v0.3.1`). Major changes bump the version. We don't change it silently — that would be unfair to existing integrations. Changelog: huma.dev/changelog/scoring
 
 ### What's a good score threshold for my app?
 
@@ -213,7 +217,7 @@ Not currently. We may open a SAFE round in 2027 if metrics warrant it.
 
 ### Can I partner / integrate?
 
-Yes. hello@huma.dev with what you have in mind.
+Yes. yassine@boumiza.com with what you have in mind.
 
 ---
 
@@ -256,7 +260,7 @@ Short for "human." Four letters. Pronounceable in English, French, Arabic, Spani
 
 ### How do I contact you?
 
-- Email: hello@huma.dev (general), support@huma.dev (issues), security@huma.dev (security)
+- Email: yassine@boumiza.com
 - X: @huma_protocol
 - Farcaster: /huma
 - GitHub: github.com/huma-protocol

@@ -1,183 +1,46 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>HUMA Security</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HUMA security</title>
+<meta name="description" content="How the scanner handles your list, your keys and its signatures, and how to report a vulnerability.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg-0: #0A0A0B; --bg-1: #111114; --bg-2: #18181B; --bg-3: #1F1F23; --bg-4: #27272A;
-    --border: #27272A; --border-strong: #3F3F46;
-    --text-0: #FAFAFA; --text-1: #D4D4D8; --text-2: #A1A1AA; --text-3: #71717A;
-    --pulse: #0FA46E; --pulse-bright: #14C485; --pulse-glow: rgba(15, 164, 110, 0.15);
-    --amber: #F59E0B; --amber-soft: #FCD34D;
-    --red: #DC2626;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { background: var(--bg-0); color: var(--text-0); font-family: 'Inter', system-ui, sans-serif; line-height: 1.6; -webkit-font-smoothing: antialiased; }
-  code, .mono { font-family: 'JetBrains Mono', monospace; }
-  a { color: var(--pulse-bright); text-decoration: none; }
-  a:hover { color: var(--text-0); }
-
-  body::before { content: ''; position: fixed; top: -20%; right: -10%; width: 60vw; height: 60vw; background: radial-gradient(circle, var(--pulse-glow) 0%, transparent 60%); pointer-events: none; z-index: 0; }
-
-  .topbar { background: rgba(10,10,11,0.78); backdrop-filter: blur(16px); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 50; }
-  .topbar-inner { max-width: 1200px; margin: 0 auto; padding: 14px 32px; display: flex; justify-content: space-between; align-items: center; gap: 24px; }
-  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
-  .logo a { color: var(--text-0); display: flex; align-items: center; gap: 10px; }
-  .topbar-links { display: flex; gap: 20px; font-size: 14px; align-items: center; }
-  .topbar-links a { color: var(--text-2); }
-  .topbar-links a:hover { color: var(--text-0); }
-
-  .container { max-width: 900px; margin: 0 auto; padding: 56px 32px; position: relative; z-index: 1; }
-  h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; margin-bottom: 14px; }
-  h2 { font-size: 22px; font-weight: 600; margin: 48px 0 16px; padding-top: 24px; border-top: 1px solid var(--border); letter-spacing: -0.02em; }
-  h3 { font-size: 16px; font-weight: 600; color: var(--text-0); margin: 24px 0 8px; }
-  p { color: var(--text-2); font-size: 15.5px; margin-bottom: 14px; }
-  ul, ol { color: var(--text-2); font-size: 15.5px; padding-left: 24px; margin-bottom: 14px; }
-  li { padding: 3px 0; }
-  strong { color: var(--text-0); font-weight: 600; }
-  .lede { font-size: 18px; color: var(--text-1); margin-bottom: 24px; }
-  .eyebrow { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pulse); margin-bottom: 16px; padding: 4px 10px; background: var(--pulse-glow); border: 1px solid rgba(15, 164, 110, 0.3); border-radius: 999px; }
-
-  p code, li code, td code { background: var(--bg-3); color: var(--text-0); padding: 2px 7px; border-radius: 4px; font-size: 13.5px; }
-  pre { background: var(--bg-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: 13.5px; line-height: 1.65; color: var(--text-1); margin: 12px 0 20px; }
-
-  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; background: var(--bg-1); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-  th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--border); color: var(--text-2); vertical-align: top; }
-  th { background: var(--bg-2); color: var(--text-3); font-family: 'JetBrains Mono'; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-  tr:last-child td { border-bottom: none; }
-
-  .callout { background: rgba(15, 164, 110, 0.05); border: 1px solid rgba(15, 164, 110, 0.25); border-left: 3px solid var(--pulse); border-radius: 8px; padding: 14px 18px; margin: 16px 0; font-size: 14px; color: var(--text-1); }
-  .callout strong { color: var(--text-0); }
-
-  .badge { display: inline-block; font-family: 'JetBrains Mono'; font-size: 11px; padding: 3px 8px; border-radius: 4px; letter-spacing: 0.04em; margin-right: 6px; font-weight: 600; }
-  .badge.green { background: rgba(15, 164, 110, 0.15); color: var(--pulse-bright); }
-  .badge.amber { background: rgba(245, 158, 11, 0.15); color: var(--amber-soft); }
-  .badge.red { background: rgba(220, 38, 38, 0.15); color: #FCA5A5; }
-
-  footer { padding: 32px 0; text-align: center; color: var(--text-3); font-size: 13px; font-family: 'JetBrains Mono'; border-top: 1px solid var(--border); margin-top: 48px; }
-</style>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
-
-<header class="topbar">
-  <div class="topbar-inner">
-    <div class="logo">
-      <a href="index.html">
-        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-          <path d="M3 11 L7 11 L9 4 L13 18 L15 11 L19 11" stroke="#0FA46E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-        </svg>
-        <span>HUMA</span>
-      </a>
-    </div>
-    <div class="topbar-links">
-      <a href="docs.html">Docs</a>
-      <a href="pricing.html">Pricing</a>
-      <a href="mailto:yassine@boumiza.com">Contact</a>
-    </div>
-  </div>
-</header>
-
-<div class="container">
-  <span class="eyebrow">Security</span>
-  <h1>The threat model and the defenses.</h1>
-  <p class="lede">HUMA's job is to score wallets — but the surface area that matters most is the signing key, the corpus, and the integration boundary. This page is the standing answer to "how do you handle X?"</p>
-
-  <h2>What we do</h2>
-  <table>
-    <thead><tr><th>Area</th><th>Approach</th></tr></thead>
-    <tbody>
-      <tr><td><strong>Score signing</strong></td><td>Ed25519 (<code>@noble/ed25519</code>) over canonical JSON. Private key in <strong>Cloudflare Workers Secrets</strong>, never in DB or code. Quarterly rotation; old keys remain valid for verification 12 months past rotation.</td></tr>
-      <tr><td><strong>OAuth tokens (Phase 2)</strong></td><td>AES-GCM encrypted at rest via Supabase Vault. Token never leaves the API tier.</td></tr>
-      <tr><td><strong>API keys</strong></td><td>Argon2id-hashed (m=64MB, t=3, p=4). Plaintext shown once at creation, never stored. Prefix-only display in UI.</td></tr>
-      <tr><td><strong>TLS</strong></td><td>TLS 1.3 everywhere. HSTS preloaded.</td></tr>
-      <tr><td><strong>IP addresses in logs</strong></td><td>SHA-256-hashed with per-day rotating salt. Never plaintext.</td></tr>
-      <tr><td><strong>Email addresses</strong></td><td>Not stored except in Supabase Auth. Hashes used for everything else.</td></tr>
-      <tr><td><strong>Webhook signatures</strong></td><td>HMAC-SHA256 with rotating secrets per integration.</td></tr>
-      <tr><td><strong>Input validation</strong></td><td>zod schemas on every API input. Parameterized queries everywhere — no string-interpolated SQL.</td></tr>
-      <tr><td><strong>RLS on every table</strong></td><td>Row Level Security enabled by default in Supabase Postgres. Soft-delete-aware policies (no leak through SELECT).</td></tr>
-      <tr><td><strong>Output escaping (HTML report)</strong></td><td>Every dynamic value HTML-escaped (<code>&amp;&lt;&gt;&quot;&#x27;</code>). No <code>innerHTML</code> anywhere in the scanner.</td></tr>
-    </tbody>
-  </table>
-
-  <h2>What we don't store</h2>
-  <ul>
-    <li><strong>No raw behavioral events</strong> — the Chrome extension (Phase 2) hashes/buckets client-side. Server has no way to reconstruct keystrokes, mouse paths, or browsing history. See <a href="docs.html#features">MOAT.md Layer 2</a>.</li>
-    <li><strong>No PII on-chain</strong> — even after token launch, the on-chain key registry stores only public keys + timestamps.</li>
-    <li><strong>No raw API keys in logs</strong> — only the first 12 chars (<code>huma_sk_a1b2</code>) for diagnostics.</li>
-    <li><strong>No raw OAuth access tokens in logs</strong>.</li>
-    <li><strong>No private wallet data</strong> — we only read public on-chain data via Helius / Alchemy.</li>
-  </ul>
-
-  <h2>Threat model</h2>
-  <h3>Sybil farmers <span class="badge red">primary</span></h3>
-  <p>Adversaries trying to game scores to qualify for airdrops or platform privileges. <strong>Defenses:</strong> per-source calibration weights (server-only, unpublished), cluster-overlap against labeled corpus, asymmetric service quality for feedback-sending integrations.</p>
-
-  <h3>Score tampering <span class="badge amber">prevented</span></h3>
-  <p>Adversary intercepts or modifies a HUMA score before it reaches the decision point. <strong>Defenses:</strong> every score response is Ed25519-signed. The signature covers the canonical-JSON serialization of the data payload. Verify with the public key from <code>/v1/verify</code>. Single byte changed → signature invalid.</p>
-
-  <h3>Stalkers / surveillance <span class="badge amber">mitigated</span></h3>
-  <p>Someone uses HUMA to track or surveil a target wallet. <strong>Defenses:</strong> per-handle lookup rate limiting (same handle queried &gt; 100×/hour from one key returns cached). Behavioral signals are client-side only. We don't expose query history.</p>
-
-  <h3>DDoS / scraping <span class="badge amber">mitigated</span></h3>
-  <p>Adversary tries to take us down or exhaust free tier. <strong>Defenses:</strong> Cloudflare WAF + DDoS protection (free tier handles L4). Upstash Redis sliding-window rate limiting per API key. Unauthenticated reads heavily throttled.</p>
-
-  <h3>Insider mistakes <span class="badge amber">limited blast radius</span></h3>
-  <p>Solo founder mode means access controls are minimal — but so are insiders. <strong>Defenses:</strong> 2FA on every service. Audit log of every secret access. No production data on laptops.</p>
-
-  <h2>What we'd do during an incident</h2>
-  <p>Per the response-time policy:</p>
-  <table>
-    <thead><tr><th>Severity</th><th>Acknowledge</th><th>Mitigate</th><th>Resolve</th><th>Post-mortem</th></tr></thead>
-    <tbody>
-      <tr><td><strong>P0</strong> — data leak / full outage / active attack</td><td>15 min</td><td>1 hour</td><td>4 hours</td><td>48h public</td></tr>
-      <tr><td><strong>P1</strong> — significant degradation / vuln found</td><td>1 hour</td><td>4 hours</td><td>24 hours</td><td>7d internal</td></tr>
-      <tr><td><strong>P2</strong> — minor / slow</td><td>1 day</td><td>3 days</td><td>1 week</td><td>as needed</td></tr>
-      <tr><td><strong>P3</strong> — cosmetic</td><td>1 week</td><td>as time</td><td>as time</td><td>none</td></tr>
-    </tbody>
-  </table>
-
-  <h2>Vulnerability disclosure</h2>
-  <p>Found a vulnerability? Email <a href="mailto:yassine@boumiza.com?subject=Security%20disclosure">yassine@boumiza.com</a> (subject: "Security disclosure"). We commit to:</p>
-  <ul>
-    <li>Acknowledge your report within 48 hours</li>
-    <li>Confirm the issue within 7 days</li>
-    <li>Patch within 30 days for high/critical</li>
-    <li>Public disclosure 90 days after patch, with credit to you</li>
-    <li>No legal action against good-faith security research</li>
-  </ul>
-
-  <p><strong>Out of scope:</strong> findings from automated scanners without proof of exploitability, social engineering attacks, physical attacks.</p>
-
-  <h2>Compliance posture</h2>
-  <ul>
-    <li><strong>GDPR / CCPA:</strong> users have right to access, export, delete. <code>GET /v1/me/export</code> + <code>DELETE /v1/me</code> ship in Phase 2.</li>
-    <li><strong>Quebec Law 25 (PIPEDA):</strong> founder is in Montreal — privacy policy in place, designated privacy officer (the founder).</li>
-    <li><strong>No data sale.</strong> Period. Wedge customer's outcome labels stay confidential between them and HUMA.</li>
-  </ul>
-
-  <div class="callout">
-    <strong>Quality gate status (as of v0.2.0):</strong> Lint clean (Biome, 0 issues across 19 files) · Typecheck clean (0 errors) · <strong>95% line coverage</strong> across 88 tests · Semgrep SAST clean (0 findings, 378 rules) · 2 dev-only audit warnings (vitest's transitive vite/esbuild dev server — never reached in production).
-  </div>
-
-  <h2>Yearly security checklist</h2>
-  <ul>
-    <li>Rotate all production secrets (every Jan 1)</li>
-    <li>Run full dependency audit</li>
-    <li>Practice restore from backup</li>
-    <li>Review who has access to what (Supabase, Vercel, Cloudflare, GitHub)</li>
-    <li>Review API key list and revoke unused</li>
-    <li>Re-read the threat model</li>
-    <li>Check Have I Been Pwned for any leaked user emails</li>
-  </ul>
-</div>
-
-<footer>HUMA Protocol · v0.2.0 · security@huma.dev (forwards to yassine@boumiza.com)</footer>
-
+<header><nav class="wrap" aria-label="Main">
+<a class="logo" href="index.html"><img src="favicon.svg" width="26" height="26" alt="">HUMA</a><a href="pricing.html">Pricing</a><a href="security.html" aria-current=page>Security</a><a href="https://github.com/advisely/huma-scanner#readme">Docs</a><a href="mailto:yassine@boumiza.com">Contact</a>
+</nav></header>
+<main class="wrap">
+<section class="top"><h1>Security</h1>
+<p>What the scanner does with your list and your keys, what a signature proves, and how to report a problem.</p></section>
+<h2>Your list and your keys</h2>
+<ul>
+<li>There is no HUMA server. The scanner runs on your machine and has no analytics.</li>
+<li>The addresses you scan go to Alchemy and Helius under your own API keys.</li>
+<li>Your API keys and your signing key are in <code>.env</code>, which only your user account can read. Do not share or commit that file, and do not scan in a folder that someone else sent you.</li>
+<li>Labels from your list appear in the report. Leave private data out of them.</li>
+</ul>
+<h2>What a signature proves</h2>
+<ul>
+<li>That the report has not changed since the holder of the key signed it. That includes the scores, the limits, the networks and a hash of the sybil list.</li>
+<li>Not who holds the key. Get the public key from the sender through a separate channel.</li>
+<li>Not that the scores are right. A signed report can still miss sybils.</li>
+<li>The HTML, Markdown and CSV files are not signed. Take decisions from the JSON file.</li>
+</ul>
+<h2>Text from other people</h2>
+<p>Names and labels in a list can come from anyone. The scanner escapes them in HTML and Markdown, makes formulas harmless in CSV, and removes control characters before it prints them.</p>
+<h2>Report a vulnerability</h2>
+<p>Write to <a href="mailto:yassine@boumiza.com?subject=Security%20disclosure">yassine@boumiza.com</a> with the subject "Security disclosure". Please do not open a public issue. We will:</p>
+<ul>
+<li>answer within 48 hours, and confirm the problem within 7 days</li>
+<li>fix high and critical problems within 30 days</li>
+<li>publish the details 90 days after the fix, with credit to you</li>
+<li>take no legal action against research in good faith</li>
+</ul>
+<p>Out of scope: scanner output without a working example, social engineering and physical attacks.</p>
+</main>
+<footer><p class="wrap">HUMA Protocol. The scanner is source-available under the <a href="https://github.com/advisely/huma-scanner/blob/main/scanner/LICENSE">Business Source License 1.1</a>.</p></footer>
 </body>
 </html>

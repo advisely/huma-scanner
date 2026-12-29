@@ -28,7 +28,7 @@ Four letters. Echoes "human" without saying it. Works in English, French, Arabic
 
 **Primary (Phase 1 — wedge-aligned):** *"Make sybils expensive."*
 
-Alternates by audience (all consistent with the "raise attacker cost" frame — see `VISION.md`):
+Alternates by audience (all consistent with the "raise attacker cost" frame):
 - For Phase 1 wedge (airdrop teams): *"Sybil resistance with signed scores you can verify offline."*
 - For developers (broad): *"A signed humanity score API. Drop in. Verify offline."*
 - For consumers (extension hook): *"See the score next to every account."*
@@ -55,8 +55,6 @@ Retired alternates (do not use — they re-introduce the "proof of humanity" fra
 >
 > We do not prove metaphysical humanity. We raise the cost of operating
 > fake accounts at scale, and we let customers measure the savings.
-
-(For the specific Phase 1 buyer, trigger event, and metric this positioning gets sold against, see `WEDGE.md`.)
 
 ## Voice & Tone
 
@@ -99,7 +97,7 @@ Quiet, technical, confident. Closer to Linear or Vercel than to crypto-bro maxim
 
 ## Messaging by Audience
 
-### Phase 1 wedge: Token foundations + ecosystem growth teams (PRIMARY)
+### Token foundations and ecosystem growth teams
 - Headline: *"Make sybil farming expensive — and prove it in your post-mortem."*
 - Sub: *"Signed authenticity scores, calibrated against real airdrop outcomes. CSV bulk-scan, live claim defense, and a written post-mortem after every drop."*
 - Proof: dollar value of sybil payout avoided in pilot drops; FPR at the customer-chosen threshold.
@@ -109,20 +107,20 @@ Quiet, technical, confident. Closer to Linear or Vercel than to crypto-bro maxim
 - Sub: *"Free at low volume. Sub-cent at scale. Signed Ed25519 attestations so your code can check our claims without trusting our uptime."*
 - Proof: code sample as the hero — including a 3-line `verify()` snippet — not an illustration.
 
-### Phase 2 wedge: AI app founders fighting free-tier abuse
+### AI app founders fighting free-tier abuse
 - Headline: *"Stop free-tier credit drain without forcing users through KYC."*
 - Sub: *"One API call before issuing credits. Calibrated against the abuse patterns your peers actually see."*
 - Proof: $ value of abused credits avoided; activation-rate impact on legitimate users.
 
-### Consumer users (Chrome extension — distribution + behavioral data path)
+### Consumer users (Chrome extension)
 - Headline: *"See the authenticity score next to every account."*
 - Sub: *"A signed score next to every X and Farcaster profile, free. Optional behavioral verification stays in your browser — we never see what you typed."*
 - Proof: screenshot of a notorious bot account scoring 4/100, signature ✓.
 
-### Enterprise (Phase 3+)
+### Enterprise
 - Headline: *"Outcome-calibrated abuse scoring with on-prem deployment."*
 - Sub: *"Plug HUMA into your auth flow. Threshold tuning per your historical outcomes. SLA-backed."*
-- Proof: case study with one anchor customer (acquire one early).
+- Proof: a case study, once there is one.
 
 ## What HUMA Will Never Say
 

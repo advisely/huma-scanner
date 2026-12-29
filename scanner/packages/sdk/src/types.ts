@@ -37,7 +37,12 @@ export interface FeatureScores {
 
 export interface ScoredWallet {
   address: string;
+  /** Address space: `evm` covers every EVM network. */
   chain: Chain;
+  /** The network the wallet was read on, for example `base`. Absent before 0.8.0. */
+  network?: string;
+  /** Set when `address` is a name: the address it stood for during the scan. A name can move. */
+  resolved_address?: string;
   label: string | null;
   score: number;
   confidence: number;
@@ -55,7 +60,32 @@ export interface ScanReport {
   algorithm_version: string;
   scanned_at: string;
   cohort_size: number;
+  /**
+   * The score cuts behind every `recommended_action`: below `high` is exclude,
+   * below `clean` is review, the rest is accept. A contract is always exclude.
+   * Absent in reports signed before 0.8.0.
+   */
+  thresholds?: { high: number; clean: number };
   wallets: ScoredWallet[];
+  /** The sybil labels used. Absent before 0.8.0. */
+  corpus?: {
+    /** Over all labels used, sorted, so two reports with the same value used the same ones. */
+    sha256: string;
+    entries: number;
+    /** True when only the example file was found: these labels are not real. */
+    placeholder: boolean;
+    /** Every label comes from the operator's own feedback. No other list was loaded. */
+    feedback_only?: boolean;
+  };
+  /**
+   * The name of the signing key, covered by the signature. `public_key_id` is not, so
+   * `verifyReport` rejects a report where the two differ. Absent before 0.8.0.
+   */
+  signer_key_id?: string;
+  /** Wallets without any activity on their network. Absent = none, or before 0.8.0. */
+  no_history_wallets?: number;
+  /** Input rows that repeated a wallet already in the list. Absent = none. */
+  duplicates_removed?: number;
   /**
    * Present (and true) only when the scan dropped wallets due to probe failures.
    * Absent = complete cohort. Verifiers should treat `partial: true` reports as
@@ -75,6 +105,7 @@ export interface ScanReport {
 }
 
 export interface SignedReport extends ScanReport {
+  /** Outside the signature. See `signer_key_id`. */
   public_key_id: string;
   /** Format: `ed25519:<base64-signature>`. */
   signature: string;

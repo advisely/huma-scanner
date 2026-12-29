@@ -1,5 +1,9 @@
 # Incident Response Playbook
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 What to do when production breaks. Solo founder mode — designed for one person to follow under stress.
 
 ## Severity Definitions
@@ -26,7 +30,7 @@ If you can't meet these alone, that's information — start hiring or escalate t
 
 1. **Better Stack alerts** → SMS + email
 2. **Sentry alerts** → email
-3. **User reports** via support@huma.dev, X DMs, Discord
+3. **User reports** via yassine@boumiza.com, X DMs, Discord
 4. **Your own daily monitoring** (the 5-min morning check)
 
 Multiple channels reporting the same thing within 5 minutes = real, escalate.

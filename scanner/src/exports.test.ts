@@ -2,13 +2,16 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Cluster } from './clusters.js';
+import { parseWalletCsv } from './csv.js';
 import {
   exportClustersCsv,
+  exportDroppedCsv,
   exportFeedbackTemplate,
   exportWalletsCsv,
   splitByBand,
 } from './exports.js';
 import type { ScoredWallet } from './score-and-sign.js';
+import { parseCsvRecords } from './text.js';
 
 const baseFeatures = {
   shared_funder_penalty: 0,
@@ -89,26 +92,33 @@ describe('splitByBand', () => {
         score: 0,
       }),
     ]);
-    expect(split.high_risk).toBeDefined();
-    expect(split.review).toBeDefined();
-    expect(split.clean).toBeDefined();
-    expect(split.contracts).toBeDefined();
-    // The contracts CSV should have the contract row, NOT the high-risk EOA
-    expect(split.contracts!).toContain('0xc1');
-    expect(split.high_risk!).toContain('0x1');
-    expect(split.high_risk!).not.toContain('0xc1');
+    // Each wallet is in its own file and in no other.
+    const addresses = (csv: string) =>
+      csv
+        .trim()
+        .split('\n')
+        .slice(1)
+        .map((row) => row.split(',')[0]);
+    expect(addresses(split.high_risk)).toEqual(['0x1']);
+    expect(addresses(split.review)).toEqual(['0x2']);
+    expect(addresses(split.clean)).toEqual(['0x3']);
+    expect(addresses(split.contracts)).toEqual(['0xc1']);
   });
 
-  it('returns undefined for empty bands', () => {
+  it('gives an empty band a header-only file, so an older one is replaced', () => {
     const split = splitByBand([w({ address: '0xclean', recommended_action: 'accept' })]);
-    expect(split.high_risk).toBeUndefined();
-    expect(split.review).toBeUndefined();
-    expect(split.clean).toBeDefined();
-    expect(split.contracts).toBeUndefined();
+    for (const csv of [split.high_risk, split.review, split.contracts]) {
+      expect(csv).toMatch(/^address,chain,[^\n]*\n$/);
+    }
+    expect(split.clean).toContain('0xclean');
   });
 });
 
 describe('exportClustersCsv', () => {
+  it('is header-only when there are no clusters', () => {
+    expect(exportClustersCsv([])).toMatch(/^kind,key,[^\n]*\n$/);
+  });
+
   it('emits header + one row per cluster', () => {
     const clusters: Cluster[] = [
       {
@@ -137,14 +147,12 @@ describe('exportClustersCsv', () => {
 });
 
 describe('exportFeedbackTemplate', () => {
-  it('only includes wallets that need follow-up (exclude / review)', () => {
+  it('has a row for every wallet, because missed sybils are among the accepted ones', () => {
     const template = exportFeedbackTemplate([
       w({ address: '0xclean', recommended_action: 'accept' }),
-      w({ address: '0xreview', recommended_action: 'review' }),
       w({ address: '0xexclude', recommended_action: 'exclude' }),
     ]);
-    expect(template).not.toContain('0xclean');
-    expect(template).toContain('0xreview');
+    expect(template).toContain('0xclean');
     expect(template).toContain('0xexclude');
   });
 
@@ -153,5 +161,51 @@ describe('exportFeedbackTemplate', () => {
     expect(template.startsWith('#')).toBe(true);
     expect(template).toContain('outcome:');
     expect(template).toContain('address,chain,predicted_score');
+  });
+});
+
+describe('exportDroppedCsv', () => {
+  it('names the network and the reason of every wallet', () => {
+    const csv = exportDroppedCsv([
+      {
+        wallet: { address: '0xa', chain: 'evm', network: 'base', label: 'one, two' },
+        reason: 'HTTP 400',
+      },
+      { wallet: { address: '0xb', chain: 'evm' }, reason: 'not tried' },
+    ]);
+    expect(csv).toBe(
+      'address,network,label,reason\n0xa,base,"one, two",HTTP 400\n0xb,ethereum,,not tried\n'
+    );
+  });
+});
+
+describe('text from the list in a CSV', () => {
+  const nasty = '=HYPERLINK("http://x","a")\r\nsecond, line';
+
+  it('cannot run as a formula or add a row, and numbers stay numbers', () => {
+    const { records } = parseCsvRecords(exportWalletsCsv([w({ label: nasty, score: 12 })]));
+    expect(records).toHaveLength(2);
+    expect(records[1]!.cells[2]).toBe('=HYPERLINK("http://x","a") second, line');
+    expect(exportWalletsCsv([w({ label: nasty })])).toContain(`"'=HYPERLINK(`);
+    expect(records[1]!.cells[3]).toBe('12');
+  });
+
+  it('cannot start a new cell when the file is opened with another separator', () => {
+    const csv = exportWalletsCsv([w({ label: 'a;=1+1;b\t=2+2\n=3+3' })]);
+    expect(csv).toContain(',a =1+1 b =2+2 =3+3,');
+    expect(exportWalletsCsv([w({ label: '\t=2+2' })])).toContain(",'=2+2,");
+    expect(exportWalletsCsv([w({ label: ';=2+2' })])).toContain(",'=2+2,");
+  });
+
+  it('is safe in the dropped list too', () => {
+    const wallet = { address: '0xa', chain: 'evm' as const, label: '@x' };
+    expect(exportDroppedCsv([{ wallet, reason: '+1' }])).toContain("0xa,ethereum,'@x,'+1\n");
+  });
+});
+
+describe('the network of a wallet', () => {
+  it('is in the wallet export, so scanning that file again reads the same chain', () => {
+    const text = exportWalletsCsv([w({ address: `0x${'a'.repeat(40)}`, network: 'base' })]);
+    expect(parseWalletCsv(text).wallets).toMatchObject([{ network: 'base' }]);
   });
 });

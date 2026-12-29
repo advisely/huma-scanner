@@ -1,5 +1,9 @@
 # Architecture
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 The system in one diagram, then in detail.
 
 ## High-Level Diagram
@@ -70,12 +74,12 @@ The system in one diagram, then in detail.
 - **Purpose:** the actual product — score lookups, signal management, attestation signing, integration feedback intake
 - **Auth:** API key (Argon2id-hashed) in `Authorization: Bearer huma_sk_...` header
 - **Rate limit:** Upstash Redis sliding window — by API key when authenticated, by SHA-256-hashed IP for unauthenticated public reads (30 req/hour)
-- **Signing:** Ed25519 via `@noble/ed25519`; private key from Cloudflare Workers Secrets, never the DB. See `MOAT.md` Layer 1.
+- **Signing:** Ed25519 via `@noble/ed25519`; private key from Cloudflare Workers Secrets, never the DB.
 
 ### Chrome Extension (`apps/extension`)
 - **Stack:** Manifest v3, TypeScript, esbuild
 - **Purpose (Phase 1):** Inject HUMA score badge next to usernames on X, Farcaster
-- **Purpose (Phase 1 extension, Week 5+):** Compute behavioral entropy features client-side (typing cadence, scroll rhythm, pointer entropy, session shape, device entropy) and submit derived hashed/bucketed features only. Raw events never leave the browser. See `MOAT.md` Layer 2.
+- **Purpose (Phase 1 extension, Week 5+):** Compute behavioral entropy features client-side (typing cadence, scroll rhythm, pointer entropy, session shape, device entropy) and submit derived hashed/bucketed features only. Raw events never leave the browser.
 - **Data:** Calls public API with anonymous read-only key + per-install local cache (24h)
 
 ### Attestation Service (`packages/attestation`)
@@ -87,7 +91,7 @@ The system in one diagram, then in detail.
 ### Integration Feedback (Month 3+)
 - **Endpoint:** `POST /v1/feedback` — apps report outcomes (`human_confirmed`, `bot_confirmed`, `spam_account`, `ban_evaded`) tied to handles they queried
 - **Storage:** `integration_feedback` table, append-only
-- **Use:** server-only per-source calibration weights. **Not exposed in the breakdown or OpenAPI spec.** See `MOAT.md` Layer 3.
+- **Use:** server-only per-source calibration weights. **Not exposed in the breakdown or OpenAPI spec.**
 
 ### Database (Supabase Postgres)
 - See `DATABASE_SCHEMA.md` for full schema
@@ -178,7 +182,7 @@ huma-protocol/
 ├── scripts/                 # One-off scripts (seed data, admin tools, key rotation)
 ├── .github/
 │   └── workflows/           # CI: type check, lint, test, deploy
-├── CLAUDE.md                # Canonical Claude Code rules
+├── CLAUDE.md                # Contributor guide
 ├── README.md
 ├── .env.example
 ├── package.json

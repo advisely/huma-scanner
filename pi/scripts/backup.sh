@@ -32,4 +32,5 @@ fi
 
 # Retention: last 30 daily, last 12 monthly
 find "$BACKUP_DIR" -name 'huma_corpus-*.sql.age' -mtime +30 -delete
+# shellcheck disable=SC2012  # names are written above as monthly-YYYY-MM.sql.age
 ls -t "$BACKUP_DIR"/monthly-*.sql.age 2>/dev/null | tail -n +13 | xargs -r rm

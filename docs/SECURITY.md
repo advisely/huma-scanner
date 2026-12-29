@@ -1,5 +1,11 @@
 # Security
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+>
+> To report a weakness in the scanner or the library, write to yassine@boumiza.com instead of opening an issue.
+
 The threat model and the defenses. Read once, then re-read every quarter.
 
 ## Threat Model
@@ -48,7 +54,7 @@ The threat model and the defenses. Read once, then re-read every quarter.
 
 ### Signing Key Rotation (Score Attestations)
 
-The score-signing key is the keystone of `MOAT.md` Layer 1. Treat it like a CA root.
+The score-signing key is what every signature rests on. Treat it like a CA root.
 
 **Storage:**
 - Production private key: Cloudflare Workers Secrets only (`HUMA_SIGNING_PRIVATE_KEY_<id>`)
@@ -72,8 +78,6 @@ The score-signing key is the keystone of `MOAT.md` Layer 1. Treat it like a CA r
 **If a rotation fails halfway** (new public key inserted but worker secret not updated): the API returns `500 SIGNATURE_FAILED` rather than serving unsigned responses. Better to be down for minutes than serve unsigned scores.
 
 ### Behavioral Data Principles
-
-(See also `MOAT.md` Layer 2.)
 
 - The extension is the **only** producer of behavioral signals. There is no server-side keystroke/mouse collection, ever.
 - The extension hashes / buckets features client-side. Raw events are never transmitted or stored.
@@ -197,7 +201,7 @@ Create a `SECURITY.md` in the repo root with:
 ```markdown
 # Security Policy
 
-Found a vulnerability? Email security@huma.dev (PGP key fingerprint: TBD).
+Found a vulnerability? Email yassine@boumiza.com. Please do not open a public issue.
 
 We commit to:
 - Acknowledging your report within 48 hours

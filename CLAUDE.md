@@ -2,7 +2,7 @@
 
 > This file is loaded by Claude Code at the start of every session in this repo. It contains the **technical contributing guidelines** for the public scanner — coding style, build/test commands, security-by-default rules.
 >
-> Strategy, roadmap, sales playbook, and project-internal context live in a separate private repo. This is intentional: the scanner is open-source so anyone can audit how scoring works; the business strategy is not open-source.
+> Strategy, roadmap, sales playbook, and project-internal context live in a separate private repo. This is intentional: the source of the scanner is public so anyone can audit how scoring works; the business strategy is not.
 
 ---
 
@@ -11,9 +11,9 @@
 The HUMA scanner is a CLI + verifier SDK for scoring wallet addresses for sybil risk. Input: a CSV of EVM/Solana wallets. Output: a signed JSON report (Ed25519) + a Markdown report + a styled HTML report, scoring each wallet 0–100 with a per-wallet breakdown.
 
 **Concretely:**
-- `scanner/src/` — the CLI (Node 20+, TypeScript strict)
-- `packages/sdk/` — `@huma/sdk`, the zero-dep verifier consumers can `npm install`
-- `scanner/tools/` — ingest helpers (LayerZero corpus, GitHub Issues scraper, etc.)
+- `scanner/src/` — the CLI (Node 22.23.2+, TypeScript strict)
+- `scanner/packages/sdk/` — `@huma-protocol/sdk`, the verifier anyone can `npm install`
+- `scanner/tools/` — label ingest (LayerZero, Hop), evaluation tools, and the audit runner
 - `pi/` — infrastructure scripts for running the optional corpus accumulator on a Raspberry Pi 5
 - `demo/` — landing pages (static HTML)
 
@@ -24,25 +24,22 @@ The scanner ships with public-baseline corpus stubs (`data/sybil-corpus.example.
 ## Build + test
 
 ```bash
-# Install deps (uses pnpm workspaces — root + packages/sdk)
+# The workspace root is scanner/, not the repository root
+cd scanner
 pnpm install
 
-# Typecheck
-cd scanner && ./node_modules/.bin/tsc --noEmit
-
-# Run the test suite
-./node_modules/.bin/vitest run
-
-# Lint + format
-./node_modules/.bin/biome check src/ tools/
-./node_modules/.bin/biome check --write src/ tools/   # auto-fix
+pnpm typecheck
+pnpm test
+pnpm lint
+pnpm format         # auto-fix
+pnpm exec knip      # unused code
+pnpm audits         # gitleaks, Trivy, shellcheck, squawk (must be installed)
 
 # Run the CLI locally
 pnpm scan examples/sample-wallets.csv
 
 # Build SDK + scanner
-pnpm --filter @huma/sdk build
-cd scanner && pnpm build
+pnpm build
 ```
 
 All tests must pass + typecheck must be clean before opening a PR.
@@ -57,7 +54,7 @@ All tests must pass + typecheck must be clean before opening a PR.
 - **File naming:** kebab-case (`scan-state.ts`), tests colocated as `*.test.ts`.
 - **Function naming:** camelCase. Types/components: PascalCase. Constants: SCREAMING_SNAKE.
 - **Errors:** every CLI subcommand returns an exit code per the table in `README.md`. Never throw to the user without a clear message.
-- **Logging:** structured strings. Use `console.error` for human-readable progress, `console.log` only for pipeable output (file paths, JSON).
+- **Logging:** structured strings. Use `console.error` for human-readable progress, `console.log` only for pipeable output (file paths, JSON). Text from a CSV, a report or the network goes through `src/text.ts` before it reaches a terminal or a file.
 - **Comments:** explain WHY, not WHAT. Skip if removing the comment wouldn't confuse a future reader. Don't reference current tasks or PR numbers — those belong in commit messages.
 
 ---
@@ -69,7 +66,7 @@ All tests must pass + typecheck must be clean before opening a PR.
 - **Format-string injection:** use constant first-arg with `console.log`/`console.warn` when interpolating user-controlled values (`console.warn('failed for %s', userValue)` not `` console.warn(`failed for ${userValue}`) `` if `userValue` could contain `%s`).
 - **Path traversal:** all file writes go through `path.join` with `process.cwd()` or the package root — never concatenate user input into paths.
 - **Cryptography:** we use `@noble/ed25519` (signing) and `@noble/hashes` (keccak256). Don't add new crypto deps without discussion.
-- **Canonical JSON:** the signature covers a deterministic serialization (sorted keys, no whitespace). Don't change `canonicalize.ts` without bumping a major version of `@huma/sdk` — it's a wire-format contract.
+- **Canonical JSON:** the signature covers a deterministic serialization (sorted keys, no whitespace). Don't change `canonicalize.ts` without bumping a major version of `@huma-protocol/sdk` — it's a wire-format contract.
 
 When in doubt, prefer the secure-by-default libraries listed at https://github.com/tldrsec/awesome-secure-defaults.
 
@@ -92,7 +89,7 @@ These are non-negotiable:
 
 1. Branch from `main`: `git checkout -b feat/<short-description>`
 2. Make the change. Add tests in the same commit (not a separate "add tests" PR).
-3. Run `./node_modules/.bin/biome check src/ tools/ && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run`
+3. Run `pnpm lint && pnpm typecheck && pnpm test` in `scanner/`
 4. Commit with a conventional message: `feat:`, `fix:`, `chore:`, `docs:`, `test:`
 5. Open a PR. Describe what changed + what tests cover the change.
 6. CI must be green to merge.
@@ -103,8 +100,8 @@ These are non-negotiable:
 
 These live in a separate private repo because they're not appropriate for open-source:
 
-- The aggregated proprietary corpus (`data/sybil-corpus.csv` — gitignored here)
-- The expanded CEX wallet list beyond the public baseline (`data/exchanges.csv` — gitignored here)
+- The aggregated proprietary corpus (`data/sybil-corpus.csv`)
+- The expanded CEX wallet list beyond the public baseline (`data/exchanges.csv`)
 - Business strategy + sales playbook
 - Operator outreach tracker
 - Pilot customer records
@@ -115,7 +112,7 @@ The scanner is fully functional without these — it uses the public baselines t
 
 ## Reporting security issues
 
-If you find a vulnerability in scoring, signing, or verification: please **do not open a public issue**. Email security@huma.dev (PGP key forthcoming). We'll respond within 72 hours.
+If you find a vulnerability in scoring, signing, or verification: please **do not open a public issue**. Email yassine@boumiza.com.
 
 For non-security bugs: regular GitHub issues are fine.
 
@@ -123,4 +120,4 @@ For non-security bugs: regular GitHub issues are fine.
 
 ## License
 
-See `LICENSE` (BUSL-1.1). The TL;DR: source-available, but if you build a competing service that uses the same scoring methodology, that requires a commercial license. Personal use, audit, security research, and contribution are explicitly welcome.
+The scanner is under `scanner/LICENSE` (BUSL-1.1): you may use it for your own lists, in production too, but not offer it to others as a hosted or commercial scoring service. The verification library in `scanner/packages/sdk` is Apache-2.0.

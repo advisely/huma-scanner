@@ -139,7 +139,7 @@ describe('estimateScanCost', () => {
   it('prices an EVM-only scan from the measured per-wallet cost', () => {
     const e = estimateScanCost(2000, 0);
     expect(e.evmCu).toBe(2000 * CU_PER_EVM_WALLET);
-    // Matches the GO_NO_GO measurement: ~900K CU ≈ 3% of a free month.
+    // Matches the measurement: ~900K CU ≈ 3% of a free month.
     expect(e.evmCu).toBe(900_000);
     expect(e.evmPctOfFree).toBeCloseTo(3, 0);
     expect(e.overFreeTier).toBe(false);

@@ -1,5 +1,9 @@
 # API Specification
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 The public HTTP API. This document is the source of truth — Claude Code should never invent endpoints not listed here.
 
 ## Base URL
@@ -76,7 +80,7 @@ Every score-bearing response (`/v1/score/:handle`, `/v1/me`, `/v1/leaderboard` e
 
 Verify with the public key from `GET /v1/verify` (no auth required, heavily cached). Lost/rotated keys remain valid for verification for 12 months past rotation; the registry tells you each key's validity window.
 
-See `MOAT.md` Layer 1 and `ATTESTATION.md` for the canonical-JSON algorithm and the SDK helpers.
+The canonical-JSON algorithm and the helpers are in `scanner/packages/sdk`.
 
 ## Endpoints
 
@@ -362,7 +366,7 @@ A signature whose `public_key_id` is not in this registry MUST be rejected by th
 
 ### `POST /v1/feedback`
 
-**Authenticated, Pro+.** Report a real-world outcome for a handle you previously queried. Feeds the outcomes flywheel (see `MOAT.md` Layer 3). Apps that send feedback get free Pro tier; apps that send *verified* outcomes (with operator attestation) get free Team tier — contact support for upgrade.
+**Authenticated, Pro+.** Report a real-world outcome for a handle you previously queried. Feeds the calibration of future scores. Apps that send feedback get free Pro tier; apps that send *verified* outcomes (with operator attestation) get free Team tier — contact support for upgrade.
 
 **Body:**
 
@@ -553,7 +557,7 @@ OpenAPI 3.1 spec is auto-generated from route handlers using `@hono/zod-openapi`
 ## SDK Plans (not for MVP)
 
 When inbound demand justifies it:
-- JavaScript/TypeScript (npm: `@huma/sdk`)
+- JavaScript/TypeScript (npm: `@huma-protocol/sdk`)
 - Python (pip: `huma-sdk`)
 - Go (`github.com/huma-protocol/huma-go`)
 - Rust (`crates.io: huma`)

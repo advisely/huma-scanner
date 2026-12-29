@@ -150,9 +150,11 @@ describe('canonicalize — primitives and edge cases', () => {
     expect(canonicalize({ 'a"b': 1 })).toBe('{"a\\"b":1}');
   });
 
-  it('serializes NaN and Infinity as null, matching JSON.stringify', () => {
-    expect(canonicalize({ n: Number.NaN, i: Number.POSITIVE_INFINITY })).toBe(
-      '{"i":null,"n":null}'
-    );
-  });
+  // JSON.stringify would write null, and the signature would then cover another value.
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'refuses %s, at any depth',
+    (n) => {
+      expect(() => canonicalize({ a: [{ n }] })).toThrow(/finite/);
+    }
+  );
 });

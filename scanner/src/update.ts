@@ -1,21 +1,24 @@
-// `huma update` — checks GitHub for the latest version and reinstalls if newer.
+// `huma update` — asks the npm registry for the latest version and reinstalls if newer.
 //
 // Detects install method so it doesn't clobber a dev checkout. Three modes:
 //   - dev:        in-repo checkout with .git/ present → never auto-update, suggest `git pull`
 //   - linked:     installed via `npm link` or `pnpm link` → suggest re-link, don't reinstall
 //   - global:     installed via `npm i -g ...` → safe to run the install command
 //
-// Version source: GitHub raw URL for package.json on the default branch. Override with
-// HUMA_UPDATE_SOURCE env var (must be a URL that returns a JSON object with `version`).
+// Override with the environment variables HUMA_UPDATE_SOURCE (a URL that returns a JSON
+// object with `version`) and HUMA_UPDATE_INSTALL_CMD. They are not read from a .env file.
 
 import { spawn } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { readArgs } from './args.js';
+import { plain } from './text.js';
 import { bullet, c, done, fail, header, icon, kv, note, section, step } from './ui.js';
 
-const DEFAULT_UPDATE_SOURCE =
-  'https://raw.githubusercontent.com/advisely/huma-scanner/main/package.json';
-const DEFAULT_INSTALL_CMD = 'npm install -g github:advisely/huma-scanner';
+const PACKAGE = '@huma-protocol/scanner';
+const DEFAULT_UPDATE_SOURCE = `https://registry.npmjs.org/${PACKAGE}/latest`;
+/** The version ends up in a command, so nothing else may be in it. */
+const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 export interface UpdateOptions {
   packageRoot: string;
@@ -60,16 +63,19 @@ interface RemoteVersion {
 async function fetchLatestVersion(sourceUrl: string): Promise<RemoteVersion> {
   const res = await fetch(sourceUrl, {
     headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) {
     throw new Error(
-      `Could not fetch latest version (HTTP ${res.status} from ${sourceUrl}). ` +
-        `Check that the repo exists and the URL is accessible.`
+      `Could not fetch latest version (HTTP ${res.status} from ${sourceUrl}). Check that the repo exists and the URL is accessible.`
     );
   }
   const body = (await res.json()) as { version?: unknown };
   if (typeof body.version !== 'string') {
     throw new Error(`Response did not contain a string "version" field`);
+  }
+  if (!VERSION.test(body.version)) {
+    throw new Error(`"${plain(body.version)}" is not a version number`);
   }
   return { version: body.version, source: sourceUrl };
 }
@@ -99,9 +105,30 @@ async function runInstallCommand(cmd: string): Promise<number> {
   if (!bin) throw new Error('Empty install command');
   return await new Promise<number>((resolve) => {
     const child = spawn(bin, args, { stdio: 'inherit' });
-    child.on('exit', (code) => resolve(code ?? 0));
+    child.on('exit', (code) => resolve(code ?? 1));
     child.on('error', () => resolve(1));
   });
+}
+
+/** `huma update` with its arguments: anything not understood must not start an install. */
+export async function runUpdateCommand(
+  args: string[],
+  packageRoot: string,
+  currentVersion: string
+): Promise<number> {
+  const parsed = readArgs(args, { check: 'boolean', help: 'boolean' });
+  if (!parsed) return 2;
+  if (parsed.flags.help) {
+    process.stdout.write(
+      '\n  Usage: huma update [--check]\n\n  Installs the latest version from npm. With --check it only says whether there is one.\n\n'
+    );
+    return 0;
+  }
+  if (parsed.positional.length > 0) {
+    fail('huma update takes no arguments but --check');
+    return 2;
+  }
+  return runUpdate({ packageRoot, currentVersion, checkOnly: parsed.flags.check === true });
 }
 
 export async function runUpdate(opts: UpdateOptions): Promise<number> {
@@ -147,14 +174,16 @@ export async function runUpdate(opts: UpdateOptions): Promise<number> {
   }
 
   // ── Install ──
+  const installCmd =
+    process.env.HUMA_UPDATE_INSTALL_CMD ?? `npm install -g ${PACKAGE}@${remote.version}`;
   if (opts.checkOnly) {
     step('warn', `Update available: v${opts.currentVersion} → v${remote.version}`);
-    note('Run `huma update` (without --check) to install.');
+    note('Run `huma update` (without --check) to install it, or run the command yourself:');
+    note(installCmd);
     return 0;
   }
 
   section('Installing update');
-  const installCmd = process.env.HUMA_UPDATE_INSTALL_CMD ?? DEFAULT_INSTALL_CMD;
   bullet(`running: ${c.text2(installCmd)}`);
   console.error('');
 

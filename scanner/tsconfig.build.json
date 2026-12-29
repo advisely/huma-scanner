@@ -7,5 +7,12 @@
     "sourceMap": false,
     "removeComments": false
   },
-  "include": ["src/**/*.ts", "tools/**/*.ts"]
+  "include": ["src/**/*.ts", "tools/**/*.ts"],
+  // Tests are not shipped. Excluding them also keeps the SDK *source* out of the
+  // build graph: sdk-build-freshness.test.ts imports ../packages/sdk/src by
+  // relative path (deliberately — that is how it detects a stale dist), which
+  // previously compiled a second copy of canonicalize into dist/packages/. The
+  // shipped scanner must resolve @huma-protocol/sdk from node_modules, never
+  // from a bundled duplicate that could silently diverge.
+  "exclude": ["**/*.test.ts"]
 }

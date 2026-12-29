@@ -1,13 +1,13 @@
 // Labeled-sybil corpus loader.
 //
-// The corpus is the moat input per docs/MOAT.md Layer 1. POC version: a single CSV
-// loaded into an in-memory Map for O(1) lookups. Production replaces this with a
+// A single CSV loaded into an in-memory Map for O(1) lookups. Production replaces this with a
 // Postgres table populated via /v1/feedback + ingestion pipelines.
 //
 // The shipped sybil-corpus.example.csv is a SCHEMA STUB only. Real entries are
 // populated via tools/ingest-layerzero.ts (the actual corpus is gitignored to avoid
 // shipping 800K addresses in the repo).
 
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,8 +48,19 @@ export interface Corpus {
   chains: Map<'evm' | 'solana', number>;
   has(address: string): boolean;
   get(address: string): CorpusEntry | undefined;
+  /** Over every label in use, feedback included, whatever the order in the files. */
+  sha256: string;
   isExample: boolean; // true if only the placeholder/example file was found
-  feedbackCount: number; // entries merged from local data/feedback.csv (subset of size)
+  /** Every entry comes from the operator's own feedback. */
+  feedbackOnly: boolean;
+  feedbackCount: number; // entries that come from local data/feedback.csv (subset of size)
+}
+
+function digest(entries: Iterable<CorpusEntry>): string {
+  const lines = [...entries].map((e) =>
+    JSON.stringify([e.chain, e.address, e.source, e.confidence])
+  );
+  return createHash('sha256').update(lines.sort().join('\n')).digest('hex');
 }
 
 const EMPTY_CORPUS: Corpus = {
@@ -58,7 +69,9 @@ const EMPTY_CORPUS: Corpus = {
   chains: new Map(),
   has: () => false,
   get: () => undefined,
+  sha256: digest([]),
   isExample: false,
+  feedbackOnly: false,
   feedbackCount: 0,
 };
 
@@ -107,7 +120,7 @@ function parseCorpusCsv(text: string): CorpusEntry[] {
       address: normalize(rawAddr, chain),
       chain,
       source: cells[idx.source] ?? 'unknown',
-      confidence: Number(cells[idx.confidence] ?? '0.5') || 0.5,
+      confidence: Math.min(1, Math.max(0, Number(cells[idx.confidence] ?? '0.5') || 0.5)),
       notes: cells[idx.notes] ?? '',
     });
   }
@@ -158,8 +171,11 @@ export function loadCorpus(customPath?: string): Corpus {
     return EMPTY_CORPUS;
   }
 
-  // Combine — feedback entries take precedence over base corpus entries for
-  // the same address (operator's own labeling beats third-party).
+  // Placeholder labels switch the corpus feature off. Real feedback must not go with them.
+  if (loaded?.isExample && feedbackCorpus.length > 0) loaded = null;
+
+  // Combine. For one address the label with the highest confidence counts, and feedback
+  // when they are equal.
   const map = new Map<string, CorpusEntry>();
   const sources = new Map<string, number>();
   for (const e of loaded?.entries ?? []) {
@@ -167,11 +183,10 @@ export function loadCorpus(customPath?: string): Corpus {
     sources.set(e.source, (sources.get(e.source) ?? 0) + 1);
   }
   for (const e of feedbackCorpus) {
-    if (map.has(e.address)) {
-      // overwrite: decrement old source count
-      const prev = map.get(e.address);
-      if (prev) sources.set(prev.source, Math.max(0, (sources.get(prev.source) ?? 1) - 1));
-    }
+    const prev = map.get(e.address);
+    // An imported file must not weaken what is known about a wallet.
+    if (prev && prev.confidence > e.confidence) continue;
+    if (prev) sources.set(prev.source, (sources.get(prev.source) ?? 1) - 1);
     map.set(e.address, e);
     sources.set(e.source, (sources.get(e.source) ?? 0) + 1);
   }
@@ -187,7 +202,9 @@ export function loadCorpus(customPath?: string): Corpus {
     chains,
     has: (addr: string) => map.has(addr.toLowerCase()) || map.has(addr),
     get: (addr: string) => map.get(addr.toLowerCase()) ?? map.get(addr),
+    sha256: digest(map.values()),
     isExample: loaded?.isExample ?? false,
-    feedbackCount: feedbackCorpus.length,
+    feedbackOnly: !loaded?.entries.length && feedbackCorpus.length > 0,
+    feedbackCount: feedbackCorpus.filter((e) => map.get(e.address) === e).length,
   };
 }

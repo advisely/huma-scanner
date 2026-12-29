@@ -1,5 +1,9 @@
 # Chrome Extension Design
 
+> **Design document. This is not built.** What exists today is the command-line scanner and its verification
+> library: see the [scanner README](../scanner/README.md). Web addresses and e-mail addresses under `huma.dev` are
+> placeholders in this design. Do not write to them.
+
 The viral surface. Every install becomes a daily ad showing scores on every X/Farcaster profile a user looks at.
 
 ## Goals

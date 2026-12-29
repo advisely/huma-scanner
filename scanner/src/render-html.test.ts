@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { renderHtml } from './render-html.js';
-import type { ScoredWallet, SignedReport } from './score-and-sign.js';
+import { DEFAULT_THRESHOLDS, type ScoredWallet, type SignedReport } from './score-and-sign.js';
 
 function makeWallet(overrides: Partial<ScoredWallet> = {}): ScoredWallet {
   return {
@@ -36,6 +36,7 @@ function makeReport(wallets: ScoredWallet[]): SignedReport {
     algorithm_version: 'v0.1-poc',
     scanned_at: '2026-05-16T00:00:00Z',
     cohort_size: wallets.length,
+    thresholds: DEFAULT_THRESHOLDS,
     wallets,
     public_key_id: 'huma_pk_test',
     signature: 'ed25519:sig',
@@ -105,9 +106,9 @@ describe('renderHtml', () => {
           address_type: 'contract',
           recommended_action: 'exclude',
         }),
-        makeWallet({ address: '0xb', score: 10 }),
-        makeWallet({ address: '0xc', score: 45 }),
-        makeWallet({ address: '0xd', score: 75 }),
+        makeWallet({ address: '0xb', score: 50, recommended_action: 'exclude' }),
+        makeWallet({ address: '0xc', score: 70, recommended_action: 'review' }),
+        makeWallet({ address: '0xd', score: 100, recommended_action: 'accept' }),
       ])
     );
     // 1 contract, 1 high-risk EOA, 1 review, 1 clean — should all show as the corresponding count
@@ -117,11 +118,77 @@ describe('renderHtml', () => {
     expect(html).toMatch(/<div class="summary-num red">1<\/div>/);
     expect(html).toMatch(/<div class="summary-num amber">1<\/div>/);
     expect(html).toMatch(/<div class="summary-num green">1<\/div>/);
+    // The ring colour follows the band: 50 is red and 70 is amber.
+    expect(html).toMatch(/color: #DC2626; font-size: 38px">50</);
+    expect(html).toMatch(/color: #F59E0B; font-size: 38px">70</);
+  });
+
+  it('prints the bands the scan used, not the defaults', () => {
+    const html = renderHtml({ ...makeReport([makeWallet()]), thresholds: { high: 35, clean: 65 } });
+    expect(html).toContain('score below 35');
+    expect(html).toContain('score 65 or more');
+    expect(html).not.toMatch(/score (below )?(30|60|80)|30–59/);
+  });
+
+  it('shows a banner for a partial scan and for chains without labels', () => {
+    const html = renderHtml({
+      ...makeReport([makeWallet()]),
+      partial: true,
+      dropped_wallets: 1,
+      input_size: 2,
+      unlabeled_chains: ['solana'],
+    });
+    expect(html).toContain('1 of 2 wallets');
+    expect(html).toMatch(/solana.*3 of 4/);
+    expect(renderHtml(makeReport([makeWallet()]))).not.toContain('class="warning"');
+  });
+
+  it('loads nothing from the network', () => {
+    const html = renderHtml(makeReport([makeWallet()]));
+    expect(html).not.toMatch(/https?:\/\/|@import|url\(/);
+    expect(html).toContain(`content="default-src 'none'; style-src 'unsafe-inline'"`);
+  });
+
+  it('names no API that does not exist', () => {
+    expect(renderHtml(makeReport([makeWallet()]))).not.toContain('/v1/verify');
+  });
+
+  it('escapes fields that should be numbers but came from a hand-edited file', () => {
+    const bad = '<img src=x>' as unknown as number;
+    const html = renderHtml({
+      ...makeReport([makeWallet({ tx_count: bad, age_days: bad, score: bad })]),
+      thresholds: { high: bad, clean: bad },
+    });
+    expect(html).not.toContain('<img');
+  });
+
+  it('states the network and the corpus', () => {
+    const html = renderHtml({
+      ...makeReport([makeWallet({ network: 'base', resolved_address: '0xbehind' })]),
+      corpus: { sha256: 'abcdef0123456789'.repeat(4), entries: 25836, placeholder: false },
+    });
+    expect(html).toContain('<div class="wallet-type">base');
+    expect(html).toContain('<div class="wallet-addr">resolved to <code>0xbehind</code></div>');
+    expect(html).toContain('<b>Sybil labels:</b> 25,836 entries (sha256 abcdef012345)');
+  });
+
+  it('drops marks that reorder text, and states removed duplicates', () => {
+    const html = renderHtml({
+      ...makeReport([makeWallet({ label: 'ab\u202ecd' })]),
+      duplicates_removed: 4,
+    });
+    expect(html).toContain('abcd');
+    expect(html).toContain('<b>Duplicate rows removed:</b> 4');
+  });
+
+  it('escapes the key id everywhere it is printed', () => {
+    const html = renderHtml({ ...makeReport([makeWallet()]), public_key_id: '<b>k</b>' });
+    expect(html).not.toContain('<b>k</b>');
   });
 
   it('embeds the signature in a verifiable card', () => {
     const html = renderHtml(makeReport([makeWallet()]));
-    expect(html).toContain('Ed25519-signed');
+    expect(html).toContain('The JSON file of this scan is Ed25519-signed. This page is not');
     expect(html).toContain('huma_pk_test');
     expect(html).toContain('ed25519:sig');
   });

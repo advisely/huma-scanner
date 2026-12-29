@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// One-command eval pipeline (GO_NO_GO S2). Thin orchestrator:
+// One-command eval pipeline. Thin orchestrator:
 //
 //   pnpm eval:metrics [--rescan]
 //

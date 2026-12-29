@@ -7,15 +7,15 @@
 # only the .example.csv baseline; this script overlays the real corpus.
 #
 # Usage:
+#   export HUMA_PRIVATE_REMOTE=<git address of your private corpus repository>
 #   ./tools/fetch-private-corpus.sh
-#   HUMA_PRIVATE_REMOTE=git@github.com:huma-protocol/huma-private.git ./tools/fetch-private-corpus.sh
 #
 # Idempotent — fetches into ~/.huma/private/, copies the CSVs out, leaves the
 # clone in place for next run (faster, incremental fetch).
 
 set -euo pipefail
 
-REMOTE="${HUMA_PRIVATE_REMOTE:-git@github.com:huma-protocol/huma-private.git}"
+REMOTE="${HUMA_PRIVATE_REMOTE:?set it to the git address of your private corpus repository}"
 BRANCH="${HUMA_PRIVATE_BRANCH:-main}"
 LOCAL_CLONE="${HUMA_PRIVATE_DIR:-$HOME/.huma/private}"
 SCANNER_DATA="${SCANNER_DATA:-./data}"
@@ -45,7 +45,7 @@ for f in sybil-corpus.csv exchanges.csv; do
   fi
 done
 
-# Copy in. The scanner's gitignore prevents these from being re-committed.
+# Copy in. Never commit these to a public repository.
 [[ -f "$LOCAL_CLONE/data/sybil-corpus.csv" ]] && cp "$LOCAL_CLONE/data/sybil-corpus.csv" "$SCANNER_DATA/sybil-corpus.csv"
 [[ -f "$LOCAL_CLONE/data/exchanges.csv" ]] && cp "$LOCAL_CLONE/data/exchanges.csv" "$SCANNER_DATA/exchanges.csv"
 

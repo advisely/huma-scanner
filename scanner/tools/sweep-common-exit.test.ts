@@ -75,7 +75,7 @@ describe('loadProbedFromState — happy path', () => {
 });
 
 describe('loadProbedFromState — non-happy path', () => {
-  // A zero result is a broken path, not a quiet day (CLAUDE.md lesson #2).
+  // A zero result is a broken path, not a quiet day.
   it('throws on a state file with no wallet entries rather than sweeping an empty cohort', () => {
     expect(() => loadProbedFromState(stateFile([header]))).toThrow(/No probed wallets/);
   });

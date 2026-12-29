@@ -7,11 +7,11 @@
 // The suite stayed green because scan.ts ran main() on import and therefore had
 // no tests at all. args.test.ts covered the parser; nothing covered the caller.
 //
-// CLAUDE.md lesson #2: a check that did not run looks identical to one that passed.
+// A check that did not run looks identical to one that passed.
 
 import { basename, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseScanArgs } from './scan.js';
+import { parseScanArgs, resumeCommand } from './scan.js';
 import { DEFAULT_THRESHOLDS } from './score-and-sign.js';
 
 /** parseScanArgs calls process.exit on bad input; turn that into a throw. */
@@ -154,27 +154,42 @@ describe('parseScanArgs — thresholds', () => {
     });
   });
 
-  it.each(['0', '100'])('accepts the boundary --threshold=%s', (n) => {
+  it.each(['0', '37.5', String(DEFAULT_THRESHOLDS.clean)])('accepts --threshold=%s', (n) => {
     expect(parseScanArgs(['w.csv', `--threshold=${n}`]).thresholds.high).toBe(Number(n));
   });
 
-  // Out-of-range and malformed values fall back to the default rather than
-  // throwing. Pinned so a future refactor has to make that choice deliberately.
-  it.each(['101', '-1', 'abc'])(
-    'falls back to the default high band on invalid --threshold=%s',
-    (n) => {
-      expect(parseScanArgs(['w.csv', `--threshold=${n}`]).thresholds.high).toBe(
-        DEFAULT_THRESHOLDS.high
-      );
+  // These used to be ignored: the scan ran with the defaults and the operator
+  // was never told that the number they typed had no effect.
+  it.each(['101', '-1', 'abc', '0x10', '1e1', ' '])('exits 2 on invalid --threshold=%s', (n) => {
+    expect(() => parseScanArgs(['w.csv', `--threshold=${n}`])).toThrow('process.exit(2)');
+  });
+
+  it('exits 2 when --threshold is above the clean cut', () => {
+    const above = DEFAULT_THRESHOLDS.clean + 1;
+    expect(() => parseScanArgs(['w.csv', `--threshold=${above}`])).toThrow('process.exit(2)');
+  });
+
+  it.each(['65:35', '35:101', 'nope', '35-65', '35:', ':65'])(
+    'exits 2 on a malformed or inverted --thresholds=%s',
+    (v) => {
+      expect(() => parseScanArgs(['w.csv', `--thresholds=${v}`])).toThrow('process.exit(2)');
     }
   );
 
-  it.each(['65:35', '35:101', 'nope', '35-65'])(
-    'ignores a malformed or inverted --thresholds=%s',
-    (v) => {
-      expect(parseScanArgs(['w.csv', `--thresholds=${v}`]).thresholds).toEqual(DEFAULT_THRESHOLDS);
-    }
-  );
+  it('exits 2 when both flags are given, instead of ignoring one', () => {
+    expect(() => parseScanArgs(['w.csv', '--threshold=40', '--thresholds=35:65'])).toThrow(
+      'process.exit(2)'
+    );
+  });
+
+  it('--help states the real defaults', () => {
+    const write = vi.mocked(process.stdout.write);
+    expect(() => parseScanArgs(['--help'])).toThrow('process.exit(0)');
+    const help = write.mock.calls.map(([s]) => String(s)).join('');
+    const { high, clean } = DEFAULT_THRESHOLDS;
+    expect(help).toContain(`default ${high})`);
+    expect(help).toContain(`default ${high}:${clean})`);
+  });
 });
 
 describe('parseScanArgs — non-happy path', () => {
@@ -247,6 +262,7 @@ describe('parseScanArgs — edge cases', () => {
       '--explain',
       '--no-resume',
       '--keep-state',
+      '--allow-partial',
     ]);
     expect(a).toEqual({
       csvPath: resolve(cwd(), 'w.csv'),
@@ -255,6 +271,28 @@ describe('parseScanArgs — edge cases', () => {
       thresholds: { high: 35, clean: 65 },
       resume: 'never',
       keepState: true,
+      allowPartial: true,
     });
+  });
+});
+
+describe('resumeCommand', () => {
+  it('repeats what was typed and pins the output path', () => {
+    expect(resumeCommand(['scan', 'w.csv', '--threshold=40'], '/x/out/w')).toBe(
+      'huma scan --out=/x/out/w w.csv --threshold=40'
+    );
+    expect(resumeCommand(['w.csv', '--out', 'r'], '/x/r')).toBe('huma scan w.csv --out r');
+  });
+
+  it('drops --no-resume, which would throw the progress away', () => {
+    expect(resumeCommand(['w.csv', '--out=r', '--no-resume'], '/x/r')).toBe(
+      'huma scan w.csv --out=r'
+    );
+  });
+
+  it('quotes a path that a shell would split or run', () => {
+    expect(resumeCommand(["my list's $(x).csv", '--out=r'], '/x/r')).toBe(
+      "huma scan 'my list'\\''s $(x).csv' --out=r"
+    );
   });
 });

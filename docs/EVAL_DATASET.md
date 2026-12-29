@@ -1,5 +1,9 @@
 # Evaluation Dataset
 
+> **Status.** This is the plan written before the first measurement, for a hosted API that is not built. The measurement
+> that was made, on 2,000 Ethereum wallets, is in the [methodology](../scanner/METHODOLOGY.md): ROC-AUC 0.7663, false
+> positive rate 9.50%, false negative rate 62.10%.
+
 The pre-launch evidence gate. Without measured separation between human and bot/sybil populations on a held-out dataset, HUMA launches as a polished but unvalidated heuristic — and the credibility damage of a bad first launch is hard to recover from.
 
 This document defines the **minimum corpus, the measurement procedure, and the gate criteria** for opening the public API in Week 4.
@@ -14,9 +18,9 @@ A launch without an eval set means:
 - We can't quote a false-positive rate to customers
 - We can't promise a calibration improvement from `/v1/feedback` (no baseline)
 - The first integrator who hits a bad threshold becomes the public counter-example
-- We lose the right to claim the moat — calibration only matters if there's something *being* calibrated
+- Calibration only matters if there's something *being* calibrated
 
-The eval set is the **measurement substrate** that the outcomes flywheel (`MOAT.md` Layer 1) calibrates against.
+The eval set is the **measurement substrate** that later calibration works against.
 
 ---
 
@@ -109,7 +113,7 @@ What we do NOT publish:
 - Per-source contribution histograms in full detail (gives attackers a recipe)
 - The adversarial self-test methodology (gives the next attacker our last attack)
 
-This is the same asymmetry as the calibration weights in `MOAT.md` Layer 1: results are public, mechanism is internal.
+This is the same asymmetry as the calibration weights: results are public, mechanism is internal.
 
 ---
 

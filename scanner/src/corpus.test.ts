@@ -40,6 +40,17 @@ describe('loadCorpus', () => {
     expect(c.isExample).toBe(false);
   });
 
+  it('gives one hash for the same labels in any order, and another for any other label', () => {
+    const hash = (...rows: string[]) => {
+      const path = join(tmp, 'c.csv');
+      writeFileSync(path, `address,chain,source,confidence,notes\n${rows.join('\n')}\n`);
+      return loadCorpus(path).sha256;
+    };
+    const [a, b] = ['0xa,evm,hop,0.5,', '0xb,evm,hop,0.5,'];
+    expect(hash(a, b)).toBe(hash(b, a));
+    expect(new Set([hash(a, b), hash(a), hash(a, '0xb,evm,hop,0.6,'), hash('')]).size).toBe(4);
+  });
+
   it('preserves case for Solana addresses (base58 is case-sensitive)', () => {
     const path = join(tmp, 'sol.csv');
     writeFileSync(path, 'address,chain,source,confidence,notes\nE5eAnXYZ,solana,jito,0.7,\n');
@@ -146,6 +157,50 @@ describe('loadCorpus', () => {
       expect(c.sources.get('pilot-1')).toBe(1);
     });
 
+    it('uses the feedback without the placeholder labels when there is no real corpus', () => {
+      const example = join(feedbackTmp, 'x.example.csv');
+      writeFileSync(example, 'address,chain,source,confidence,notes\n0xfake,evm,demo,1,\n');
+      mkdirSync(join(feedbackTmp, 'data'));
+      writeFileSync(
+        join(feedbackTmp, 'data', 'feedback.csv'),
+        'address,chain,outcome\n0xreal,evm,sybil\n'
+      );
+      const c = loadCorpus(example);
+      expect(c).toMatchObject({ isExample: false, feedbackOnly: true, size: 1 });
+      expect([c.has('0xreal'), c.has('0xfake')]).toEqual([true, false]);
+    });
+
+    it('does not call an empty label list the labels of the operator', () => {
+      const empty = join(feedbackTmp, 'empty.csv');
+      writeFileSync(empty, 'address,chain,source,confidence,notes\n');
+      expect(loadCorpus(empty)).toMatchObject({ size: 0, feedbackOnly: false });
+    });
+
+    it('keeps a confidence between 0 and 1, so the report can be signed', () => {
+      const base = join(feedbackTmp, 'odd.csv');
+      writeFileSync(
+        base,
+        'address,chain,source,confidence,notes\n0xa,evm,s,Infinity,\n0xb,evm,s,-1,\n0xc,evm,s,0.4,\n'
+      );
+      const c = loadCorpus(base);
+      expect(['0xa', '0xb', '0xc'].map((a) => c.get(a)?.confidence)).toEqual([1, 0, 0.4]);
+    });
+
+    it('never lets feedback weaken a label', () => {
+      const base = join(feedbackTmp, 'strong.csv');
+      writeFileSync(base, 'address,chain,source,confidence,notes\n0xa,evm,layerzero,0.95,\n');
+      mkdirSync(join(feedbackTmp, 'data'));
+      writeFileSync(
+        join(feedbackTmp, 'data', 'feedback.csv'),
+        'address,chain,outcome,source,confidence\n0xa,evm,sybil,import,0.01\n0xb,evm,sybil,own,0.90\n0xb,evm,sybil,import,0.01\n'
+      );
+      const c = loadCorpus(base);
+      expect(c.get('0xa')).toMatchObject({ source: 'layerzero', confidence: 0.95 });
+      expect(c.get('0xb')).toMatchObject({ source: 'own', confidence: 0.9 });
+      expect(Object.fromEntries(c.sources)).toEqual({ layerzero: 1, own: 1 });
+      expect(c.feedbackCount).toBe(1);
+    });
+
     it('feedback overrides a base-corpus entry for the same address (operator wins)', () => {
       const basePath = join(feedbackTmp, 'base.csv');
       writeFileSync(
@@ -174,7 +229,9 @@ describe('findUnlabeledChains', () => {
     chains: new Map(chains),
     has: () => false,
     get: () => undefined,
+    sha256: '',
     isExample: false,
+    feedbackOnly: false,
     feedbackCount: 0,
   });
 
